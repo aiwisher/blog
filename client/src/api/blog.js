@@ -47,3 +47,7 @@ export function fetchCategories() {
 export function fetchArticleDetail(articleId) {
   return request(`/get_details?articleId=${articleId}`);
 }
+
+export function fetchRankings() {
+  return request("/get_viewsranking_list");
+}

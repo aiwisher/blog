@@ -3,6 +3,7 @@ package middleware
 import (
 	"blog/config"
 	"blog/dao/auth"
+	"blog/front"
 	"blog/helper"
 	"net/http"
 	"strings"
