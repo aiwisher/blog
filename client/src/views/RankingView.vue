@@ -33,10 +33,16 @@ onMounted(() => {
   <main class="container ranking-main">
     <div class="ranking-header">
       <div>
-        <h2 class="ranking-title">浏览量排行榜</h2>
+        <h2 class="ranking-title">
+          <svg class="title-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="9" r="5" />
+            <path d="m8.6 13.4-1.6 7.6 5-2.6 5 2.6-1.6-7.6" />
+          </svg>
+          浏览量排行榜
+        </h2>
         <p class="ranking-sub">按阅读次数统计的前十篇文章</p>
       </div>
-      <RouterLink class="back-link" to="/">返回首页</RouterLink>
+      <RouterLink class="back-link" to="/">← 返回首页</RouterLink>
     </div>
 
     <div v-if="error" class="error-box">

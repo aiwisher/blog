@@ -2,6 +2,7 @@
 package main
 
 import (
+	"blog/admin"
 	"blog/config"
 	"blog/front"
 	"blog/middleware"
@@ -32,9 +33,14 @@ func main() {
 	router.GET("/get_viewsranking_list", front.GetRankings)
 
 	//这里注册的都是admin端的路由
-	router.Group("", func(c *gin.Context) {
-
-	}).Use(middleware.AuthRequired)
+	adminGroup := router.Group("/admin")
+	adminGroup.Use(middleware.AuthRequired, middleware.AdminRequired)
+	// 后台文章列表：GET /admin/article/list?page=1&pageSize=10&categoryId=4&keyword=go
+	adminGroup.GET("/article/list", admin.ArticleManagement.Index)
+	adminGroup.POST("/article", admin.ArticleManagement.Create)
+	adminGroup.GET("/article/:id", admin.ArticleManagement.Edit)
+	adminGroup.PUT("/article/:id", admin.ArticleManagement.Update)
+	adminGroup.DELETE("/article/:id", admin.ArticleManagement.Delete)
 
 	// 监听地址和端口来自 .env 中的 SERVER_HOST / SERVER_PORT。
 	c := config.GetServerConfig()

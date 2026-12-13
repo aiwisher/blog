@@ -47,7 +47,12 @@ onMounted(() => {
 <template>
   <main class="container login-wrap">
     <form class="login-card" @submit.prevent="onSubmit">
+      <div class="login-brand">
+        <span class="brand-mark">G</span>
+        <span class="brand-name">我的博客</span>
+      </div>
       <h2>登录</h2>
+      <p class="login-sub">分享代码学习经验，记录技术成长</p>
 
       <label class="field">
         <span>用户名</span>

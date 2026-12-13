@@ -84,13 +84,31 @@ function goPage(target) {
 }
 
 onMounted(() => {
-  document.title = "我的博客";
+  document.title = "我的博客 · 分享代码学习经验";
   loadArticles(1);
   loadSidebar();
 });
 </script>
 
 <template>
+  <section class="hero">
+    <span class="hero-glyph hero-glyph-a" aria-hidden="true">{ }</span>
+    <span class="hero-glyph hero-glyph-b" aria-hidden="true">&lt;/&gt;</span>
+    <div class="container hero-inner">
+      <p class="hero-eyebrow">KEEP LEARNING · KEEP SHARING</p>
+      <h1 class="hero-title">分享代码学习经验</h1>
+      <p class="hero-sub">
+        记录 Go 后端开发中的实践与踩坑，把每一次进步写下来。
+      </p>
+      <div class="hero-chips">
+        <span>Go</span>
+        <span>Gin</span>
+        <span>GORM</span>
+        <span>Vue</span>
+      </div>
+    </div>
+  </section>
+
   <main class="container layout">
     <section class="content">
       <div class="list-meta">
@@ -142,6 +160,25 @@ onMounted(() => {
     </section>
 
     <aside class="sidebar">
+      <section class="panel profile-card">
+        <div class="profile-avatar">博</div>
+        <h2 class="profile-name">我的博客</h2>
+        <p class="profile-bio">分享代码学习经验，记录技术成长</p>
+        <div class="profile-stats">
+          <div class="profile-stat">
+            <strong>{{ total }}</strong>
+            <span>文章</span>
+          </div>
+          <div class="profile-stat">
+            <strong>{{ categories.length }}</strong>
+            <span>分类</span>
+          </div>
+          <div class="profile-stat">
+            <strong>{{ tags.length }}</strong>
+            <span>标签</span>
+          </div>
+        </div>
+      </section>
       <CategoryList
         :items="categories"
         :error="categoriesError"

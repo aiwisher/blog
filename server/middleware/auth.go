@@ -48,3 +48,14 @@ func AuthRequired(c *gin.Context) {
 	})
 	c.Next()
 }
+
+// AdminRequired 在 AuthRequired 之后使用，拦下非管理员角色（role != 1）的请求。
+func AdminRequired(c *gin.Context) {
+	info, ok := auth.Get(c)
+	if !ok || info.Role != 1 {
+		helper.Error(c, http.StatusForbidden, "需要管理员权限")
+		c.Abort()
+		return
+	}
+	c.Next()
+}

@@ -16,6 +16,15 @@ async function request(path, options = {}) {
   }
   const body = await res.json();
   if (body.code !== 0) {
+    // 后台接口要求登录：token 缺失或过期时清空登录态并回到登录页。
+    if (body.code === 401 && !window.location.pathname.startsWith("/login")) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      const redirect = encodeURIComponent(
+        window.location.pathname + window.location.search
+      );
+      window.location.assign(`/login?redirect=${redirect}`);
+    }
     throw new Error(body.msg || "接口返回错误");
   }
   return body.data;
@@ -50,4 +59,43 @@ export function fetchArticleDetail(articleId) {
 
 export function fetchRankings() {
   return request("/get_viewsranking_list");
+}
+
+export function fetchAdminArticles({
+  page = 1,
+  pageSize = 10,
+  categoryId = 0,
+  keyword = "",
+} = {}) {
+  const params = new URLSearchParams({ page, pageSize });
+  if (categoryId > 0) {
+    params.set("categoryId", categoryId);
+  }
+  const trimmed = keyword.trim();
+  if (trimmed) {
+    params.set("keyword", trimmed);
+  }
+  return request(`/admin/article/list?${params.toString()}`);
+}
+
+export function fetchAdminArticle(id) {
+  return request(`/admin/article/${id}`);
+}
+
+export function createAdminArticle(payload) {
+  return request("/admin/article", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminArticle(id, payload) {
+  return request(`/admin/article/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminArticle(id) {
+  return request(`/admin/article/${id}`, { method: "DELETE" });
 }
