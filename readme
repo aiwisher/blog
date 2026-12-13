@@ -1,0 +1,5 @@
+# 终端 1：后端
+cd E:\blog\server && go run .
+ 
+# 终端 2：前端
+cd E:\blog\client && npm run dev

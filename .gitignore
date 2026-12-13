@@ -1,0 +1,45 @@
+# ===== Go 相关 =====
+# 编译产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# go test -c 生成的测试二进制
+*.test
+
+# 覆盖率等测试报告
+*.out
+coverage.html
+coverage.txt
+coverage.xml
+*.coverprofile
+profile.cov
+
+# Go workspace 文件
+go.work
+go.work.sum
+
+# ===== 前端相关 =====
+# 依赖目录
+node_modules/
+
+# 构建产物
+dist/
+
+# ===== 环境变量与密钥 =====
+# server/.env 含数据库密码、JWT_SECRET，禁止提交
+.env
+.env.*
+!.env.example
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.iml
+
+# ===== 日志与系统文件 =====
+*.log
+.DS_Store
+Thumbs.db

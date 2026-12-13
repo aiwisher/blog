@@ -1,0 +1,130 @@
+# 博客程序的表结构体
+
+## 文章表
+```sql
+CREATE TABLE `article`
+(
+    `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `category_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '分类ID，分类表的主键ID',
+    `author`     VARCHAR(64)  NOT NULL COMMENT '作者',
+    `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `title`      VARCHAR(255) NOT NULL COMMENT '标题',
+    `content`    LONGTEXT     NOT NULL COMMENT '内容',
+    `view_count` INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '浏览次数',
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章表';
+```
+
+## 分类表
+```sql
+CREATE TABLE `category`
+(
+    `id`        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name`      VARCHAR(64)     NOT NULL COMMENT '分类名字',
+    `parent_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '父分类ID，0 表示顶级分类',
+    PRIMARY KEY (`id`),
+    KEY `idx_parent_id` (`parent_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分类表';
+```
+
+## 标签表
+```sql
+CREATE TABLE `tag`
+(
+    `id`   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(64)     NOT NULL COMMENT '标签名字',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标签表';
+```
+
+## 文章标签关系表
+```sql
+CREATE TABLE `article_tag`
+(
+    `article_id` BIGINT UNSIGNED NOT NULL COMMENT '文章ID',
+    `tag_id`     BIGINT UNSIGNED NOT NULL COMMENT '标签ID',
+    PRIMARY KEY (`article_id`, `tag_id`),
+    KEY `idx_tag_id` (`tag_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章标签关系表';
+```
+
+# 用户数据表
+```sql
+CREATE TABLE `user`
+(
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `username`      VARCHAR(64)     NOT NULL COMMENT '用户名',
+    `password_hash` VARCHAR(255)    NOT NULL COMMENT 'bcrypt 哈希，禁止存明文',
+    `role`          TINYINT         NOT NULL DEFAULT 0 COMMENT '0 读者 1 管理员',
+    `created_at`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_username` (`username`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='用户表';
+```
+
+## 测试数据
+```sql
+-- 分类：1-3 为顶级分类，4-10 为子分类
+INSERT INTO `category` (`id`, `name`, `parent_id`) VALUES
+(1, '技术', 0),
+(2, '生活', 0),
+(3, '学习', 0),
+(4, '后端开发', 1),
+(5, '前端开发', 1),
+(6, '数据库', 1),
+(7, '日常记录', 2),
+(8, '随笔', 2),
+(9, '学习笔记', 3),
+(10, '求职面试', 3);
+
+-- 标签
+INSERT INTO `tag` (`id`, `name`) VALUES
+(1, 'Go'),
+(2, 'MySQL'),
+(3, 'Gin'),
+(4, 'Docker'),
+(5, 'Redis'),
+(6, '并发'),
+(7, '面试'),
+(8, '算法'),
+(9, 'Linux'),
+(10, 'Git'),
+(11, '读书'),
+(12, '生活');
+
+-- 文章 20 篇（category_id：4 后端开发、6 数据库、9 学习笔记、10 求职面试）
+INSERT INTO `article` (`id`, `category_id`, `author`, `title`, `content`, `view_count`) VALUES
+(1, 4, '郭晓娜', 'Go 入门：环境搭建', '记录 Go 安装和第一个 Hello World。', 120),
+(2, 4, '郭晓娜', 'Go 变量与基本类型', '整理 var、:= 和常用基本类型。', 98),
+(3, 4, '郭晓娜', '数组与切片', '切片头和底层数组的关系。', 210),
+(4, 4, '郭晓娜', 'map 的增删改查', 'map 的声明、遍历与删除。', 156),
+(5, 4, '郭晓娜', '函数与多返回值', '函数定义、多返回值和错误处理。', 88),
+(6, 4, '郭晓娜', '结构体与方法', '结构体定义、方法和接收者。', 134),
+(7, 4, '郭晓娜', '接口与空接口', '接口定义和多态的基本用法。', 76),
+(8, 4, '郭晓娜', 'goroutine 入门', 'go 关键字和 WaitGroup 的使用。', 245),
+(9, 4, '郭晓娜', 'channel 通信', '无缓冲与有缓冲 channel 的区别。', 301),
+(10, 6, '小娜', 'MySQL 建表规范', '字符集、主键和索引的选择。', 180),
+(11, 6, '小娜', 'MySQL 索引原理', 'B+ 树索引和最左前缀原则。', 420),
+(12, 4, '小娜', 'Gin 路由入门', 'GET/POST 路由与参数绑定。', 356),
+(13, 4, '小娜', 'Gin 中间件', '中间件链和统一响应封装。', 267),
+(14, 6, '小娜', 'Redis 缓存实践', '缓存穿透、击穿和过期策略。', 198),
+(15, 6, '小娜', '用 Docker 跑 MySQL', '容器启动、端口映射和数据卷。', 233),
+(16, 4, 'nanav', 'Linux 常用命令', '文件、进程和网络排查命令。', 145),
+(17, 9, 'nanav', 'Git 分支管理', '分支、合并与冲突处理。', 112),
+(18, 10, 'nanav', '算法：二分查找', '二分查找的边界处理。', 187),
+(19, 10, 'nanav', 'Go 后端面试题整理', '整理常见 Go 后端面试题。', 512),
+(20, 9, 'nanav', '读书笔记：Go 语言圣经', '记录前五章的阅读要点。', 93);
+
+-- 文章与标签关联
+INSERT INTO `article_tag` (`article_id`, `tag_id`) VALUES
+(1, 1), (1, 9), (1, 10),
+(2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1),
+(8, 1), (8, 6), (9, 1), (9, 6),
+(10, 2), (11, 2), (11, 7),
+(12, 3), (12, 1), (13, 3), (13, 1),
+(14, 5), (14, 4), (15, 4), (15, 2),
+(16, 9), (17, 10), (18, 8), (18, 7),
+(19, 7), (19, 1), (19, 6),
+(20, 11), (20, 1);
+```
