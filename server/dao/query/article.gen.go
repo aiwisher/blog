@@ -30,6 +30,7 @@ func newArticle(db *gorm.DB, opts ...gen.DOOption) article {
 	_article.ID = field.NewInt64(tableName, "id")
 	_article.CategoryID = field.NewInt64(tableName, "category_id")
 	_article.Author = field.NewString(tableName, "author")
+	_article.UserID = field.NewInt64(tableName, "user_id")
 	_article.CreatedAt = field.NewTime(tableName, "created_at")
 	_article.Title = field.NewString(tableName, "title")
 	_article.Content = field.NewString(tableName, "content")
@@ -48,6 +49,7 @@ type article struct {
 	ID         field.Int64  // 主键ID
 	CategoryID field.Int64  // 分类ID，分类表的主键ID
 	Author     field.String // 作者
+	UserID     field.Int64  // 作者用户ID
 	CreatedAt  field.Time   // 创建时间
 	Title      field.String // 标题
 	Content    field.String // 内容
@@ -71,6 +73,7 @@ func (a *article) updateTableName(table string) *article {
 	a.ID = field.NewInt64(table, "id")
 	a.CategoryID = field.NewInt64(table, "category_id")
 	a.Author = field.NewString(table, "author")
+	a.UserID = field.NewInt64(table, "user_id")
 	a.CreatedAt = field.NewTime(table, "created_at")
 	a.Title = field.NewString(table, "title")
 	a.Content = field.NewString(table, "content")
@@ -99,10 +102,11 @@ func (a *article) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (a *article) fillFieldMap() {
-	a.fieldMap = make(map[string]field.Expr, 7)
+	a.fieldMap = make(map[string]field.Expr, 8)
 	a.fieldMap["id"] = a.ID
 	a.fieldMap["category_id"] = a.CategoryID
 	a.fieldMap["author"] = a.Author
+	a.fieldMap["user_id"] = a.UserID
 	a.fieldMap["created_at"] = a.CreatedAt
 	a.fieldMap["title"] = a.Title
 	a.fieldMap["content"] = a.Content

@@ -29,6 +29,7 @@ func newTag(db *gorm.DB, opts ...gen.DOOption) tag {
 	_tag.ALL = field.NewAsterisk(tableName)
 	_tag.ID = field.NewInt64(tableName, "id")
 	_tag.Name = field.NewString(tableName, "name")
+	_tag.CategoryID = field.NewInt64(tableName, "category_id")
 
 	_tag.fillFieldMap()
 
@@ -39,9 +40,10 @@ func newTag(db *gorm.DB, opts ...gen.DOOption) tag {
 type tag struct {
 	tagDo tagDo
 
-	ALL  field.Asterisk
-	ID   field.Int64  // 主键ID
-	Name field.String // 标签名字
+	ALL        field.Asterisk
+	ID         field.Int64  // 主键ID
+	Name       field.String // 标签名字
+	CategoryID field.Int64  // 分类ID，每个标签只属于一个分类
 
 	fieldMap map[string]field.Expr
 }
@@ -60,6 +62,7 @@ func (t *tag) updateTableName(table string) *tag {
 	t.ALL = field.NewAsterisk(table)
 	t.ID = field.NewInt64(table, "id")
 	t.Name = field.NewString(table, "name")
+	t.CategoryID = field.NewInt64(table, "category_id")
 
 	t.fillFieldMap()
 
@@ -84,9 +87,10 @@ func (t *tag) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (t *tag) fillFieldMap() {
-	t.fieldMap = make(map[string]field.Expr, 2)
+	t.fieldMap = make(map[string]field.Expr, 3)
 	t.fieldMap["id"] = t.ID
 	t.fieldMap["name"] = t.Name
+	t.fieldMap["category_id"] = t.CategoryID
 }
 
 func (t tag) clone(db *gorm.DB) tag {

@@ -8,8 +8,9 @@ const TableNameTag = "tag"
 
 // Tag 标签表
 type Tag struct {
-	ID   int64  `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"` // 主键ID
-	Name string `gorm:"column:name;not null;comment:标签名字" json:"name"`                  // 标签名字
+	ID         int64  `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`          // 主键ID
+	Name       string `gorm:"column:name;not null;comment:标签名字" json:"name"`                           // 标签名字
+	CategoryID int64  `gorm:"column:category_id;not null;comment:分类ID，每个标签只属于一个分类" json:"category_id"` // 分类ID，每个标签只属于一个分类
 }
 
 // TableName Tag's table name

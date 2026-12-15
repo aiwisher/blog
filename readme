@@ -1,5 +1,14 @@
-# 终端 1：后端
+# 博客项目
+
+## 启动方式
+
+```bash
+# 终端 1：后端（必须在 server 目录下启动，.env 按当前工作目录加载）
 cd E:\blog\server && go run .
- 
-# 终端 2：前端
+
+# 终端 2：前台门户
 cd E:\blog\client && npm run dev
+
+# 终端 3：后台管理（管理员账号登录）
+cd E:\blog\admin && npm run dev
+```

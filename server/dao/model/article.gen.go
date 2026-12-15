@@ -15,6 +15,7 @@ type Article struct {
 	ID         int64     `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`                      // 主键ID
 	CategoryID int64     `gorm:"column:category_id;not null;comment:分类ID，分类表的主键ID" json:"category_id"`                // 分类ID，分类表的主键ID
 	Author     string    `gorm:"column:author;not null;comment:作者" json:"author"`                                     // 作者
+	UserID     int64     `gorm:"column:user_id;not null;default:1;comment:作者用户ID" json:"user_id"`                     // 作者用户ID
 	CreatedAt  time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;comment:创建时间" json:"created_at"` // 创建时间
 	Title      string    `gorm:"column:title;not null;comment:标题" json:"title"`                                       // 标题
 	Content    string    `gorm:"column:content;not null;comment:内容" json:"content"`                                   // 内容

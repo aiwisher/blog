@@ -12,10 +12,11 @@ const TableNameUser = "user"
 
 // User 用户表
 type User struct {
-	ID           int64     `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`             // 主键ID
-	Username     string    `gorm:"column:username;not null;comment:用户名" json:"username"`                       // 用户名
-	PasswordHash string    `gorm:"column:password_hash;not null;comment:bcrypt 哈希，禁止存明文" json:"password_hash"` // bcrypt 哈希，禁止存明文
-	Role         int32     `gorm:"column:role;not null;comment:0 读者 1 管理员" json:"role"`                        // 0 读者 1 管理员
+	ID           int64     `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`                        // 主键ID
+	Nickname     string    `gorm:"column:nickname;not null;comment:用户昵称" json:"nickname"`                                 // 用户昵称
+	Email        string    `gorm:"column:email;type:varchar(128);not null;uniqueIndex:uk_email;comment:绑定邮箱" json:"email"` // 绑定邮箱
+	PasswordHash string    `gorm:"column:password_hash;not null;comment:bcrypt 哈希，禁止存明文" json:"password_hash"`            // bcrypt 哈希，禁止存明文
+	Role         int32     `gorm:"column:role;not null;comment:0 读者 1 管理员" json:"role"`                                       // 0 读者 1 管理员
 	CreatedAt    time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 }
 

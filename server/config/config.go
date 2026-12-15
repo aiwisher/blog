@@ -4,6 +4,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -77,4 +78,38 @@ type JWTConfig struct {
 	Secret string
 	// ExpireHours 令牌有效期（小时）。
 	ExpireHours int
+}
+
+// EmailConfig 是发送邮箱验证码的 SMTP 配置。
+type EmailConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+	// DevMode 为 true 时不真实发邮件，验证码写入后端日志并随接口返回，方便本地联调。
+	DevMode bool
+}
+
+// GetEmailConfig 从环境变量读取邮箱验证码发送配置。
+// EMAIL_DEV_MODE 未配置或为 true 时使用模拟发送；配置为 false 时按 SMTP_HOST 等配置真实发信。
+func GetEmailConfig() EmailConfig {
+	port, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SMTP_PORT")))
+	if err != nil || port <= 0 {
+		port = 465
+	}
+	dev := strings.TrimSpace(os.Getenv("EMAIL_DEV_MODE"))
+	devMode := dev == "" || !strings.EqualFold(dev, "false")
+	from := strings.TrimSpace(os.Getenv("SMTP_FROM"))
+	if from == "" {
+		from = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
+	}
+	return EmailConfig{
+		Host:     strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		Port:     port,
+		Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     from,
+		DevMode:  devMode,
+	}
 }
