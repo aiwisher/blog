@@ -71,11 +71,13 @@ onMounted(loadProfile);
         <n-card class="profile-head">
           <div class="profile-head-inner">
             <n-avatar
+              v-if="profile.avatar"
               round
               :size="88"
-              :src="profile.avatar || undefined"
+              :src="profile.avatar"
               class="profile-avatar"
-            >
+            />
+            <n-avatar v-else round :size="88" class="profile-avatar">
               {{ initial }}
             </n-avatar>
             <div class="profile-head-info">
@@ -135,17 +137,14 @@ onMounted(loadProfile);
 
           <n-card title="社交账号" class="profile-grid-wide">
             <div v-if="profile.social_accounts.length > 0" class="profile-socials">
-              <a
+              <div
                 v-for="(item, index) in profile.social_accounts"
                 :key="index"
                 class="profile-social"
-                :href="item.url"
-                target="_blank"
-                rel="noopener"
               >
                 <span class="profile-social-name">{{ item.name }}</span>
                 <span class="profile-social-url">{{ item.url }}</span>
-              </a>
+              </div>
             </div>
             <p v-else class="profile-empty">尚未填写社交账号。</p>
           </n-card>
@@ -310,11 +309,6 @@ onMounted(loadProfile);
   border-radius: 10px;
   color: inherit;
   text-decoration: none;
-}
-
-.profile-social:hover {
-  border-color: #cdece0;
-  background: #f0faf5;
 }
 
 .profile-social-name {

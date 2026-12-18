@@ -4,6 +4,11 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import { fetchCaptcha, login } from "../../api/auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ACCOUNT_PATTERN = /^\d+$/;
+
+function isEmailOrAccount(value) {
+  return EMAIL_PATTERN.test(value) || ACCOUNT_PATTERN.test(value);
+}
 const adminUrl = import.meta.env.VITE_ADMIN_URL || "http://localhost:5174";
 
 const router = useRouter();
@@ -54,8 +59,8 @@ async function onSubmit() {
     return;
   }
   const emailValue = email.value.trim();
-  if (!EMAIL_PATTERN.test(emailValue)) {
-    error.value = "请输入正确的邮箱地址";
+  if (!isEmailOrAccount(emailValue)) {
+    error.value = "请输入正确的邮箱或账号";
     return;
   }
   if (!password.value) {
@@ -130,16 +135,16 @@ onMounted(() => {
         <span class="brand-name">我的博客</span>
       </div>
       <h2>登录</h2>
-      <p class="login-sub">使用邮箱和密码登录，需先完成图形验证码校验</p>
+      <p class="login-sub">使用邮箱或账号和密码登录，需先完成图形验证码校验</p>
 
       <label class="field">
-        <span>邮箱</span>
+        <span>邮箱或账号</span>
         <input
           v-model="email"
-          type="email"
+          type="text"
           maxlength="128"
-          autocomplete="email"
-          placeholder="请输入注册邮箱"
+          autocomplete="username"
+          placeholder="请输入注册邮箱或账号 ID"
         />
       </label>
 

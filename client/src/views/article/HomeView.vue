@@ -322,17 +322,14 @@ onMounted(() => {
           >
             <h3 class="profile-block-title">社交账号</h3>
             <div class="profile-card-socials">
-              <a
+              <div
                 v-for="(item, index) in account.profile.social_accounts"
                 :key="index"
                 class="profile-card-social"
-                :href="item.url"
-                target="_blank"
-                rel="noopener"
               >
                 <span class="profile-card-social-name">{{ item.name }}</span>
                 <span class="profile-card-social-url">{{ item.url }}</span>
-              </a>
+              </div>
             </div>
           </section>
         </div>

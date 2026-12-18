@@ -37,6 +37,16 @@ func RegisterAdmin(r *gin.Engine) {
 	// 后台评论列表：GET /admin/comment/list?page=1&pageSize=10&keyword=go
 	adminGroup.GET("/comment/list", admin.CommentManagement.Index)
 	adminGroup.DELETE("/comment/:id", admin.CommentManagement.Delete)
+	// 后台分类管理：GET/POST /admin/category、PUT/DELETE /admin/category/:id
+	adminGroup.GET("/category/list", admin.CategoryManagement.List)
+	adminGroup.POST("/category", admin.CategoryManagement.Create)
+	adminGroup.PUT("/category/:id", admin.CategoryManagement.Update)
+	adminGroup.DELETE("/category/:id", admin.CategoryManagement.Delete)
+	// 后台标签管理：GET/POST /admin/tag、PUT/DELETE /admin/tag/:id
+	adminGroup.GET("/tag/list", admin.TagManagement.List)
+	adminGroup.POST("/tag", admin.TagManagement.Create)
+	adminGroup.PUT("/tag/:id", admin.TagManagement.Update)
+	adminGroup.DELETE("/tag/:id", admin.TagManagement.Delete)
 	// 后台个人资料：GET/PUT /admin/profile、POST /admin/profile/avatar、GET /admin/profile/articles
 	adminGroup.GET("/profile", admin.ProfileManagement.GetProfile)
 	adminGroup.PUT("/profile", admin.ProfileManagement.UpdateProfile)

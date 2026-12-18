@@ -21,6 +21,7 @@ import {
   updateProfile,
   uploadAvatar,
 } from "../../api/profile";
+import { profileStore } from "../../utils/profileStore";
 
 const router = useRouter();
 const message = useMessage();
@@ -30,7 +31,6 @@ const saving = ref(false);
 const uploading = ref(false);
 const error = ref("");
 const articlesError = ref("");
-const nickname = ref("");
 const ownArticles = ref([]);
 const categories = ref([]);
 const tags = ref([]);
@@ -41,6 +41,7 @@ const pickerOpen = ref(false);
 const expandedCategories = reactive({});
 
 const form = reactive({
+  nickname: "",
   avatar: "",
   signature: "",
   address: "",
@@ -53,11 +54,15 @@ const form = reactive({
   pinned_ids: [],
 });
 
-const initial = computed(() => (nickname.value || "A").slice(0, 1).toUpperCase());
+const initial = computed(() =>
+  (form.nickname || "A").slice(0, 1).toUpperCase()
+);
 
 function fillForm(data) {
-  nickname.value = data.nickname || "";
+  form.nickname = data.nickname || "";
+  profileStore.nickname = form.nickname;
   form.avatar = data.avatar || "";
+  profileStore.avatar = form.avatar;
   form.signature = data.signature || "";
   form.address = data.address || "";
   form.github = data.github || "";
@@ -106,7 +111,7 @@ const searchResults = computed(() => {
   });
 });
 
-// 分类树：顶级分类下挂子分类，文章挂在所属分类下。
+// 分类树：按 parent_id 递归组装任意层级，文章挂在所属分类下。
 const pickerTree = computed(() => {
   const byCategory = new Map();
   for (const category of categories.value) {
@@ -121,30 +126,53 @@ const pickerTree = computed(() => {
     }
   }
 
-  const roots = categories.value
-    .filter((category) => category.parent_id === 0)
-    .map((root) => ({
-      ...root,
-      articles: byCategory.get(root.id) || [],
-      children: categories.value
-        .filter((category) => category.parent_id === root.id)
-        .map((child) => ({
-          ...child,
-          articles: byCategory.get(child.id) || [],
-        }))
-        .filter((child) => child.articles.length > 0),
-    }))
-    .filter((root) => root.articles.length > 0 || root.children.length > 0);
+  const nodes = new Map();
+  for (const category of categories.value) {
+    nodes.set(category.id, {
+      ...category,
+      articles: byCategory.get(category.id) || [],
+      children: [],
+      total: 0,
+    });
+  }
+  const roots = [];
+  for (const category of categories.value) {
+    const node = nodes.get(category.id);
+    const parent = nodes.get(category.parent_id);
+    if (category.parent_id > 0 && parent) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
 
-  return { roots, uncategorized };
+  // 递归统计每个分类及其后代的文章总数，并剪掉完全没有文章的分支。
+  const build = (node) => {
+    node.children = node.children.filter((child) => build(child));
+    node.total =
+      node.articles.length +
+      node.children.reduce((sum, child) => sum + child.total, 0);
+    return node.total > 0;
+  };
+  const visibleRoots = roots.filter((root) => build(root));
+
+  return { roots: visibleRoots, uncategorized };
 });
 
-function rootTotal(root) {
-  return (
-    root.articles.length +
-    root.children.reduce((sum, child) => sum + child.articles.length, 0)
-  );
-}
+// 按当前展开状态把分类树压平成要渲染的列表，每一项带上层级深度。
+const visiblePickerNodes = computed(() => {
+  const rows = [];
+  const walk = (nodes, depth) => {
+    for (const node of nodes) {
+      rows.push({ ...node, depth, hasChildren: node.children.length > 0 });
+      if (expandedCategories[node.id]) {
+        walk(node.children, depth + 1);
+      }
+    }
+  };
+  walk(pickerTree.value.roots, 0);
+  return rows;
+});
 
 function toggleCategory(key) {
   expandedCategories[key] = !expandedCategories[key];
@@ -253,6 +281,7 @@ async function onAvatarChange(event) {
   try {
     const data = await uploadAvatar(file);
     form.avatar = data.avatar;
+    profileStore.avatar = data.avatar;
     message.success("头像上传成功");
   } catch (err) {
     message.error(err.message);
@@ -265,9 +294,15 @@ async function onSubmit() {
   if (saving.value) {
     return;
   }
+  const nickname = form.nickname.trim();
+  if (!nickname) {
+    message.warning("请输入昵称");
+    return;
+  }
   saving.value = true;
   try {
     await updateProfile({
+      nickname,
       signature: form.signature,
       address: form.address,
       github: form.github,
@@ -278,6 +313,10 @@ async function onSubmit() {
       hobbies: form.hobbies,
       pinned_article_ids: form.pinned_ids,
     });
+    const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+    storedUser.nickname = nickname;
+    localStorage.setItem("user", JSON.stringify(storedUser));
+    profileStore.nickname = nickname;
     message.success("个人信息已保存");
     router.push({ name: "profile" });
   } catch (err) {
@@ -312,14 +351,25 @@ onBeforeUnmount(() => {
 
       <n-card title="编辑个人资料">
         <n-form label-placement="top">
+          <n-form-item label="昵称">
+            <n-input
+              v-model:value="form.nickname"
+              maxlength="30"
+              show-count
+              placeholder="请输入昵称"
+            />
+          </n-form-item>
+
           <n-form-item label="头像">
             <div class="avatar-editor">
               <n-avatar
+                v-if="form.avatar"
                 round
                 :size="88"
-                :src="form.avatar || undefined"
+                :src="form.avatar"
                 class="avatar-preview"
-              >
+              />
+              <n-avatar v-else round :size="88" class="avatar-preview">
                 {{ initial }}
               </n-avatar>
               <div class="avatar-actions">
@@ -485,29 +535,38 @@ onBeforeUnmount(() => {
                   </div>
                   <div v-else class="picker-tree">
                     <div
-                      v-for="root in pickerTree.roots"
-                      :key="root.id"
+                      v-for="node in visiblePickerNodes"
+                      :key="node.id"
                       class="picker-node"
                     >
                       <button
                         type="button"
                         class="picker-category"
-                        @click="toggleCategory(root.id)"
+                        :style="{ paddingLeft: `${8 + node.depth * 16}px` }"
+                        @click="toggleCategory(node.id)"
                       >
                         <span class="picker-caret">
-                          {{ expandedCategories[root.id] ? "▾" : "▸" }}
+                          {{
+                            node.hasChildren
+                              ? expandedCategories[node.id]
+                                ? "▾"
+                                : "▸"
+                              : ""
+                          }}
                         </span>
-                        <span class="picker-name">{{ root.name }}</span>
-                        <span class="picker-count">
-                          {{ rootTotal(root) }} 篇
-                        </span>
+                        <span class="picker-name">{{ node.name }}</span>
+                        <span class="picker-count">{{ node.total }} 篇</span>
                       </button>
                       <div
-                        v-if="expandedCategories[root.id]"
-                        class="picker-children"
+                        v-if="
+                          expandedCategories[node.id] &&
+                          node.articles.length > 0
+                        "
+                        class="picker-article-list"
+                        :style="{ paddingLeft: `${24 + node.depth * 16}px` }"
                       >
                         <button
-                          v-for="article in root.articles"
+                          v-for="article in node.articles"
                           :key="article.id"
                           type="button"
                           class="picker-article"
@@ -525,50 +584,6 @@ onBeforeUnmount(() => {
                             {{ isPinned(article.id) ? "已置顶" : "置顶" }}
                           </span>
                         </button>
-
-                        <div
-                          v-for="child in root.children"
-                          :key="child.id"
-                          class="picker-node"
-                        >
-                          <button
-                            type="button"
-                            class="picker-category is-sub"
-                            @click="toggleCategory(child.id)"
-                          >
-                            <span class="picker-caret">
-                              {{ expandedCategories[child.id] ? "▾" : "▸" }}
-                            </span>
-                            <span class="picker-name">{{ child.name }}</span>
-                            <span class="picker-count">
-                              {{ child.articles.length }} 篇
-                            </span>
-                          </button>
-                          <div
-                            v-if="expandedCategories[child.id]"
-                            class="picker-article-list"
-                          >
-                            <button
-                              v-for="article in child.articles"
-                              :key="article.id"
-                              type="button"
-                              class="picker-article"
-                              :class="{ 'is-pinned': isPinned(article.id) }"
-                              :disabled="
-                                !isPinned(article.id) &&
-                                form.pinned_ids.length >= 10
-                              "
-                              @click="togglePinned(article.id)"
-                            >
-                              <span class="picker-article-title">
-                                {{ article.title }}
-                              </span>
-                              <span class="picker-article-action">
-                                {{ isPinned(article.id) ? "已置顶" : "置顶" }}
-                              </span>
-                            </button>
-                          </div>
-                        </div>
                       </div>
                     </div>
 
@@ -652,7 +667,7 @@ onBeforeUnmount(() => {
                 <n-input
                   v-model:value="item.url"
                   maxlength="255"
-                  placeholder="主页链接，如 https://…"
+                  placeholder="账号或主页信息，如微信号、QQ 号"
                 />
                 <n-button type="error" secondary @click="removeSocial(index)">
                   删除
@@ -662,7 +677,7 @@ onBeforeUnmount(() => {
                 + 添加社交账号
               </n-button>
               <p class="field-hint">
-                最多 10 个，未填写链接的条目会被忽略。
+                最多 10 个，仅作展示，未填写内容的条目会被忽略。
               </p>
             </div>
           </n-form-item>

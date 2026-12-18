@@ -69,6 +69,7 @@ type ProfileResp struct {
 
 // UpdateProfileReq 是保存个人信息的请求体，所有字段都可选。
 type UpdateProfileReq struct {
+	Nickname         *string         `json:"nickname"`
 	Signature        string          `json:"signature"`
 	Address          string          `json:"address"`
 	Github           string          `json:"github"`
@@ -131,7 +132,7 @@ func (r profileManagement) GetMyArticles(c *gin.Context) {
 	list := make([]MyArticleItem, 0)
 	if err := dao.Db.Table(model.TableNameArticle).
 		Select("id, title, created_at, view_count, category_id").
-		Where("author = ?", user.Nickname).
+		Where("user_id = ?", user.ID).
 		Order("id desc").
 		Limit(200).
 		Scan(&list).Error; err != nil {
@@ -212,6 +213,21 @@ func (r profileManagement) UpdateProfile(c *gin.Context) {
 		return
 	}
 
+	// 昵称允许修改；不传该字段时保持原值。
+	newNickname := user.Nickname
+	if req.Nickname != nil {
+		n := strings.TrimSpace(*req.Nickname)
+		if n == "" {
+			helper.Error(c, 1, "昵称不能为空")
+			return
+		}
+		if utf8.RuneCountInString(n) > maxNicknameLength {
+			helper.Error(c, 1, "昵称不能超过 30 个字")
+			return
+		}
+		newNickname = n
+	}
+
 	profile, err := getOrCreateProfile(info.UID)
 	if err != nil {
 		helper.Error(c, 1, "获取个人信息失败")
@@ -228,7 +244,7 @@ func (r profileManagement) UpdateProfile(c *gin.Context) {
 	profile.Hobbies = encodeJSON(cleanStringList(req.Hobbies, 20, 30))
 
 	// 置顶文章只允许选自己名下的文章，最多 10 篇，顺序按前端提交的顺序保存。
-	pinnedIDs, err := filterOwnArticleIDs(user.Nickname, req.PinnedArticleIDs)
+	pinnedIDs, err := filterOwnArticleIDs(user.ID, req.PinnedArticleIDs)
 	if err != nil {
 		helper.Error(c, 1, "保存置顶文章失败，请稍后重试")
 		return
@@ -236,10 +252,28 @@ func (r profileManagement) UpdateProfile(c *gin.Context) {
 	profile.PinnedArticles = encodeJSON(pinnedIDs)
 
 	// Save 会更新包括空字符串在内的所有字段，清空某项时也能正确落库。
-	if err := dao.Db.Save(profile).Error; err != nil {
+	// 昵称保存在 user 表，文章的展示作者字段也存昵称字符串；改名时只同步
+	// 归属当前用户且作者名仍是旧昵称的文章，不改动历史上署名为其他人的文章。
+	err = dao.Db.Transaction(func(tx *gorm.DB) error {
+		if newNickname != user.Nickname {
+			if err := tx.Model(&model.User{}).
+				Where("id = ?", user.ID).
+				Update("nickname", newNickname).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Article{}).
+				Where("user_id = ? AND author = ?", user.ID, user.Nickname).
+				Update("author", newNickname).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Save(profile).Error
+	})
+	if err != nil {
 		helper.Error(c, 1, "保存失败，请稍后重试")
 		return
 	}
+	user.Nickname = newNickname
 	helper.Success(c, buildProfileResp(user, profile), "个人信息已更新")
 }
 
@@ -345,8 +379,8 @@ func buildProfileResp(user model.User, profile *model.UserProfile) ProfileResp {
 	}
 }
 
-// filterOwnArticleIDs 去重、截断到 10 篇，并只保留作者是当前管理员的文章。
-func filterOwnArticleIDs(nickname string, ids []int64) ([]int64, error) {
+// filterOwnArticleIDs 去重、截断到 10 篇，并只保留归属当前用户的文章。
+func filterOwnArticleIDs(userID int64, ids []int64) ([]int64, error) {
 	ordered := make([]int64, 0, len(ids))
 	seen := make(map[int64]struct{}, len(ids))
 	for _, id := range ids {
@@ -368,7 +402,7 @@ func filterOwnArticleIDs(nickname string, ids []int64) ([]int64, error) {
 
 	var ownIDs []int64
 	if err := dao.Db.Table(model.TableNameArticle).
-		Where("author = ? AND id IN ?", nickname, ordered).
+		Where("user_id = ? AND id IN ?", userID, ordered).
 		Pluck("id", &ownIDs).Error; err != nil {
 		return nil, err
 	}
@@ -481,7 +515,7 @@ func cleanStringList(items []string, maxItems, maxLen int) []string {
 func cleanSocialAccounts(items []SocialAccount) []SocialAccount {
 	result := make([]SocialAccount, 0, len(items))
 	for _, item := range items {
-		url := normalizeURL(item.URL)
+		url := strings.TrimSpace(item.URL)
 		if url == "" {
 			continue
 		}
@@ -501,19 +535,6 @@ func cleanSocialAccounts(items []SocialAccount) []SocialAccount {
 		}
 	}
 	return result
-}
-
-// normalizeURL 统一补全协议，避免前端渲染出 javascript: 之类的危险链接。
-func normalizeURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	lower := strings.ToLower(raw)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-		return raw
-	}
-	return "https://" + raw
 }
 
 // detectImageType 在 http.DetectContentType 的基础上补充 webp 识别。

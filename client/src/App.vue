@@ -72,11 +72,34 @@ async function loadSiteData() {
 }
 
 const categoryTree = computed(() => {
-  const roots = site.categories.filter((item) => item.parent_id === 0);
-  return roots.map((root) => ({
-    ...root,
-    children: site.categories.filter((item) => item.parent_id === root.id),
-  }));
+  const nodes = new Map();
+  const roots = [];
+  for (const item of site.categories) {
+    nodes.set(item.id, { ...item, children: [] });
+  }
+  for (const item of site.categories) {
+    const node = nodes.get(item.id);
+    const parent = nodes.get(item.parent_id);
+    if (item.parent_id > 0 && parent) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+  return roots;
+});
+
+// 把任意层级的分类树按深度展开成列表，下拉菜单按层级缩进展示。
+const categoryMenuItems = computed(() => {
+  const items = [];
+  const walk = (nodes, depth) => {
+    for (const node of nodes) {
+      items.push({ id: node.id, name: node.name, depth });
+      walk(node.children, depth + 1);
+    }
+  };
+  walk(categoryTree.value, 0);
+  return items;
 });
 
 const openMenu = ref("");
@@ -190,22 +213,17 @@ onBeforeUnmount(() => {
             <button type="button" class="dropdown-item" @click="goCategory(0)">
               全部分类
             </button>
-            <div v-for="root in categoryTree" :key="root.id" class="dropdown-group">
-              <button type="button" class="dropdown-item is-root" @click="goCategory(root.id)">
-                {{ root.name }}
-              </button>
-              <div v-if="root.children.length > 0" class="dropdown-children">
-                <button
-                  v-for="child in root.children"
-                  :key="child.id"
-                  type="button"
-                  class="dropdown-item"
-                  @click="goCategory(child.id)"
-                >
-                  {{ child.name }}
-                </button>
-              </div>
-            </div>
+            <button
+              v-for="item in categoryMenuItems"
+              :key="item.id"
+              type="button"
+              class="dropdown-item"
+              :class="{ 'is-root': item.depth === 0 }"
+              :style="{ paddingLeft: `${10 + item.depth * 16}px` }"
+              @click="goCategory(item.id)"
+            >
+              {{ item.name }}
+            </button>
             <p v-if="site.categories.length === 0" class="dropdown-empty">暂无分类</p>
           </div>
         </div>

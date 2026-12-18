@@ -149,25 +149,25 @@ type articleDetailResp struct {
 	TagIDs     []int64 `json:"tag_ids"`
 }
 
-// currentNickname 取出“当前登录用户”的昵称，作为文章作者。
+// currentUser 取出“当前登录用户”的 ID 和昵称，用于文章归属与作者展示名。
 //
-// 为什么不在请求体里让前端传 author？
+// 为什么不在请求体里让前端传 author / user_id？
 // 因为客户端数据不可信：前端传什么就能写什么，可能冒充别人。
-// 正确做法是从服务端验签后的 JWT 里拿 UID，再回数据库查昵称。
-func currentNickname(c *gin.Context) (string, error) {
+// 正确做法是从服务端验签后的 JWT 里拿 UID，再回数据库查用户信息。
+func currentUser(c *gin.Context) (model.User, error) {
 	// auth.Get 读取的是 AuthRequired 中间件在验签成功后写入上下文的登录信息。
 	info, ok := auth.Get(c)
 	if !ok {
-		return "", errors.New("登录状态无效")
+		return model.User{}, errors.New("登录状态无效")
 	}
 
 	var u model.User
-	// Select("nickname") 只查昵称一列，避免把 password_hash 读进内存。
+	// 只查需要的列，避免把 password_hash 读进内存。
 	// First(&u, info.UID) 等价于 WHERE id = ? LIMIT 1（按主键查询）。
-	if err := dao.Db.Select("nickname").First(&u, info.UID).Error; err != nil {
-		return "", errors.New("当前登录用户不存在")
+	if err := dao.Db.Select("id, nickname").First(&u, info.UID).Error; err != nil {
+		return model.User{}, errors.New("当前登录用户不存在")
 	}
-	return u.Nickname, nil
+	return u, nil
 }
 
 // replaceArticleTags 用给定的标签集合“全量覆盖”一篇文章的标签关系。
@@ -243,7 +243,7 @@ func (r articleManagement) Create(c *gin.Context) {
 
 	// 注意：这里只对 Title 回写 trim 后的值；
 	// Content 只用来判空，保存时仍使用原始字符串，保留正文的排版和首尾格式。
-	author, err := currentNickname(c)
+	user, err := currentUser(c)
 	if err != nil {
 		helper.Error(c, 1, err.Error())
 		return
@@ -251,9 +251,11 @@ func (r articleManagement) Create(c *gin.Context) {
 
 	article := model.Article{
 		CategoryID: req.CategoryID,
-		Author:     author,
-		Title:      req.Title,
-		Content:    req.Content,
+		Author:     user.Nickname,
+		// UserID 是文章归属的唯一依据，后续“我的文章”和置顶校验都按它查。
+		UserID:  user.ID,
+		Title:   req.Title,
+		Content: req.Content,
 		// ID、CreatedAt、ViewCount 故意不赋值：
 		//   - ID 由数据库自增；
 		//   - CreatedAt 有 DEFAULT CURRENT_TIMESTAMP；

@@ -229,12 +229,22 @@ func sendVerificationEmail(cfg config.EmailConfig, to, code string) error {
 		if err != nil {
 			return err
 		}
-		defer conn.Close()
+		defer func(conn *tls.Conn) {
+			err := conn.Close()
+			if err != nil {
+
+			}
+		}(conn)
 		client, err := smtp.NewClient(conn, cfg.Host)
 		if err != nil {
 			return err
 		}
-		defer client.Close()
+		defer func(client *smtp.Client) {
+			err := client.Close()
+			if err != nil {
+
+			}
+		}(client)
 		if err := client.Auth(smtpAuth); err != nil {
 			return err
 		}

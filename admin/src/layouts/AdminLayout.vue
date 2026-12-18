@@ -1,5 +1,5 @@
 <script setup>
-import { computed, h, ref, watchEffect } from "vue";
+import { computed, h, onMounted, ref, watch, watchEffect } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import {
   NAvatar,
@@ -19,6 +19,8 @@ import {
   PricetagsOutline,
 } from "@vicons/ionicons5";
 import { clearAuth, getUser } from "../utils/auth";
+import { fetchProfile } from "../api/profile";
+import { profileStore } from "../utils/profileStore";
 
 const FRONT_URL = import.meta.env.VITE_FRONT_URL || "http://localhost:5173";
 
@@ -41,8 +43,27 @@ const menuOptions = [
 const route = useRoute();
 const router = useRouter();
 const user = getUser();
-const userInitial = (user?.nickname || "A").slice(0, 1).toUpperCase();
+const displayNickname = computed(
+  () => profileStore.nickname || user?.nickname || ""
+);
+const userInitial = computed(() =>
+  (displayNickname.value || "A").slice(0, 1).toUpperCase()
+);
+const avatar = computed(() => profileStore.avatar);
 const collapsed = ref(false);
+
+async function loadAvatar() {
+  try {
+    const profile = await fetchProfile();
+    profileStore.avatar = profile?.avatar || "";
+    profileStore.nickname = profile?.nickname || "";
+  } catch {
+    // 获取失败时保留当前头像
+  }
+}
+
+onMounted(loadAvatar);
+watch(() => route.fullPath, loadAvatar);
 
 const activeKey = computed(() => {
   const name = typeof route.name === "string" ? route.name : "";
@@ -114,8 +135,9 @@ watchEffect(() => {
           @select="onUserAction"
         >
           <div class="admin-header-user">
-            <n-avatar round size="small">{{ userInitial }}</n-avatar>
-            <span>{{ user?.nickname }}</span>
+            <n-avatar v-if="avatar" round size="small" :src="avatar" />
+            <n-avatar v-else round size="small">{{ userInitial }}</n-avatar>
+            <span>{{ displayNickname }}</span>
           </div>
         </n-dropdown>
       </n-layout-header>

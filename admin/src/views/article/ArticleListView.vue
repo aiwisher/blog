@@ -14,6 +14,7 @@ import {
 } from "naive-ui";
 import { deleteAdminArticle, fetchAdminArticles } from "../../api/article";
 import { fetchCategories } from "../../api/category";
+import { buildCategoryOptions } from "../../utils/category";
 
 const FRONT_URL = import.meta.env.VITE_FRONT_URL || "http://localhost:5173";
 const PAGE_SIZE = 10;
@@ -35,7 +36,7 @@ const categoryNames = computed(() =>
   Object.fromEntries(categories.value.map((item) => [item.id, item.name]))
 );
 const categoryOptions = computed(() =>
-  categories.value.map((item) => ({ label: item.name, value: item.id }))
+  buildCategoryOptions(categories.value)
 );
 
 function formatDate(value) {

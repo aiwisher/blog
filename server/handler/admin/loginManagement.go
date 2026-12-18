@@ -7,6 +7,7 @@ import (
 	"blog/dao/model"
 	"blog/helper"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,8 +22,9 @@ func isValidEmail(email string) bool {
 	return len(email) <= 128 && emailPattern.MatchString(email)
 }
 
-// LoginReq 是登录请求体，统一使用邮箱 + 密码登录，并必须携带图形验证码完成人机校验。
+// LoginReq 是登录请求体，支持使用邮箱或系统生成的数字账号 + 密码登录，并必须携带图形验证码完成人机校验。
 type LoginReq struct {
+	// Email 兼容旧字段名，实际可传邮箱地址或纯数字账号 ID。
 	Email       string `json:"email" binding:"required"`
 	Password    string `json:"password" binding:"required"`
 	CaptchaID   string `json:"captcha_id" binding:"required"`
@@ -49,18 +51,38 @@ func init() {
 	LoginManagement = loginManagement{}
 }
 
-// Login 校验邮箱、密码和图形验证码，成功后签发 JWT。
+// parseAccountID 判断登录标识是否为纯数字账号 ID。
+func parseAccountID(account string) (int64, bool) {
+	if account == "" {
+		return 0, false
+	}
+	for _, r := range account {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseInt(account, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+// Login 校验邮箱或账号、密码和图形验证码，成功后签发 JWT。
 // 请求示例：POST /login {"email":"a@b.com","password":"123456","captcha_id":"...","captcha_code":"Ab3d"}
+// 也可用账号登录：{"email":"6434024228", ...}
 func (r loginManagement) Login(c *gin.Context) {
 	var req LoginReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "邮箱、密码和图形验证码不能为空")
+		helper.Error(c, 1, "邮箱（或账号）、密码和图形验证码不能为空")
 		return
 	}
 
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if !isValidEmail(email) {
-		helper.Error(c, 1, "请输入正确的邮箱地址")
+	account := strings.ToLower(strings.TrimSpace(req.Email))
+	isEmail := isValidEmail(account)
+	accountID, isAccountID := parseAccountID(account)
+	if !isEmail && !isAccountID {
+		helper.Error(c, 1, "请输入正确的邮箱或账号")
 		return
 	}
 	captchaCode := strings.TrimSpace(req.CaptchaCode)
@@ -70,13 +92,17 @@ func (r loginManagement) Login(c *gin.Context) {
 	}
 
 	var u model.User
-	err := dao.Db.WithContext(c.Request.Context()).
-		Where("email = ?", email).
-		First(&u).Error
-	// 邮箱不存在和密码错误必须返回同一条提示，避免攻击者批量枚举账号。
+	query := dao.Db.WithContext(c.Request.Context())
+	var err error
+	if isEmail {
+		err = query.Where("email = ?", account).First(&u).Error
+	} else {
+		err = query.Where("id = ?", accountID).First(&u).Error
+	}
+	// 账号不存在和密码错误必须返回同一条提示，避免攻击者批量枚举账号。
 	// bcrypt.CompareHashAndPassword 返回 nil 才表示密码匹配。
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
-		helper.Error(c, 1, "邮箱或密码错误")
+		helper.Error(c, 1, "邮箱、账号或密码错误")
 		return
 	}
 

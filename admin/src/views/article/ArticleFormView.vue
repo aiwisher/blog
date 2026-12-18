@@ -21,6 +21,7 @@ import {
 } from "../../api/article";
 import { fetchCategories } from "../../api/category";
 import { fetchTags } from "../../api/tag";
+import { buildCategoryOptions } from "../../utils/category";
 
 const route = useRoute();
 const router = useRouter();
@@ -41,7 +42,7 @@ const loading = ref(false);
 const submitting = ref(false);
 
 const categoryOptions = computed(() =>
-  categories.value.map((item) => ({ label: item.name, value: item.id }))
+  buildCategoryOptions(categories.value)
 );
 
 async function loadOptions() {

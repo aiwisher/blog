@@ -14,6 +14,11 @@ import { fetchCaptcha, login } from "../../api/auth";
 import { setAuth } from "../../utils/auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ACCOUNT_PATTERN = /^\d+$/;
+
+function isEmailOrAccount(value) {
+  return EMAIL_PATTERN.test(value) || ACCOUNT_PATTERN.test(value);
+}
 
 const router = useRouter();
 const route = useRoute();
@@ -76,8 +81,8 @@ async function onSubmit() {
   }
   const email = form.value.email.trim();
   const captchaCode = form.value.captchaCode.trim();
-  if (!EMAIL_PATTERN.test(email)) {
-    error.value = "请输入正确的邮箱地址";
+  if (!isEmailOrAccount(email)) {
+    error.value = "请输入正确的邮箱或账号";
     return;
   }
   if (!form.value.password) {
@@ -119,18 +124,18 @@ async function onSubmit() {
 <template>
   <div class="login-page">
     <n-card class="login-card" title="我的博客 · 后台">
-      <n-text depth="3">管理员使用邮箱、密码和图形验证码登录</n-text>
+      <n-text depth="3">管理员使用邮箱或账号、密码和图形验证码登录</n-text>
 
       <n-form
         label-placement="top"
         :show-feedback="false"
         style="margin-top: 16px"
       >
-        <n-form-item label="邮箱">
+        <n-form-item label="邮箱或账号">
           <n-input
             v-model:value="form.email"
-            placeholder="请输入管理员邮箱"
-            :input-props="{ autocomplete: 'email' }"
+            placeholder="请输入管理员邮箱或账号 ID"
+            :input-props="{ autocomplete: 'username' }"
           />
         </n-form-item>
         <n-form-item label="密码">
