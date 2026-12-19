@@ -57,7 +57,9 @@ func Index(c *gin.Context) {
 	}
 
 	// 构造基础查询，同一份 query 同时用于统计总数和查询列表。
-	query := dao.Db.Model(&model.Article{})
+	// 前台只展示已发布文章，草稿对读者完全不可见。
+	query := dao.Db.Model(&model.Article{}).
+		Where("article.status = ?", model.ArticleStatusPublished)
 	// categoryId > 0 时才追加分类条件。
 	// 一篇文章只属于一个分类，分类直接存在 article.category_id 上。
 	// 注意：GORM 的链式方法返回新对象，必须重新赋值，否则条件不会生效。
@@ -101,8 +103,8 @@ func Index(c *gin.Context) {
 		// 说明：这里是循环里逐篇查询（N+1 查询），数据量大时可以改成 IN 批量查询再在内存中分组。
 		tags := make([]model.Tag, 0)
 		err := dao.Db.Table(model.TableNameArticleTag).
-			Select("tag.id, tag.name, tag.category_id").
-			// article_tag 通过 tag_id 左连接 tag 表，拿到标签的 id、名字和所属分类。
+			Select("tag.id, tag.name").
+			// article_tag 通过 tag_id 左连接 tag 表，拿到标签的 id 和名字。
 			Joins("LEFT JOIN tag ON tag.id = article_tag.tag_id").
 			Where("article_tag.article_id = ?", v.ID).
 			Find(&tags).Error

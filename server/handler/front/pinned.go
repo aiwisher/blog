@@ -62,7 +62,7 @@ func (r pinnedArticleManagement) GetPinnedArticles(c *gin.Context) {
 
 	articles := make([]model.Article, 0, len(ids))
 	if err := dao.Db.Select("id, title, author, category_id, content, created_at, view_count").
-		Where("id IN ?", ids).
+		Where("id IN ? AND status = ?", ids, model.ArticleStatusPublished).
 		Find(&articles).Error; err != nil {
 		helper.Error(c, 1, "获取置顶文章失败")
 		return

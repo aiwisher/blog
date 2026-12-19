@@ -26,6 +26,7 @@ func GetRankings(c *gin.Context) {
 	var ranking []model.Article
 	if err := dao.Db.Table(model.TableNameArticle).
 		Select("id, title, view_count").
+		Where("status = ?", model.ArticleStatusPublished).
 		// 浏览量相同时用 id 升序兜底，保证每次返回顺序稳定。
 		Order("view_count DESC, id ASC").
 		Limit(10).

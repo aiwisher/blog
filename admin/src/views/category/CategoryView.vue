@@ -25,6 +25,8 @@ const message = useMessage();
 const list = ref([]);
 const loading = ref(false);
 const expandedKeys = ref([]);
+const keyword = ref("");
+const appliedKeyword = ref("");
 
 const modalVisible = ref(false);
 const saving = ref(false);
@@ -62,7 +64,34 @@ const tree = computed(() => {
       delete node.children;
     }
   }
-  return roots;
+  const filterKeyword = appliedKeyword.value.toLowerCase();
+  if (!filterKeyword) {
+    return roots;
+  }
+  // 搜索时保留名称命中的节点（连带其子分类）以及命中节点的祖先路径。
+  const filterNodes = (nodes) => {
+    const result = [];
+    for (const node of nodes) {
+      if (node.name.toLowerCase().includes(filterKeyword)) {
+        result.push(node);
+        continue;
+      }
+      if (node.children && node.children.length) {
+        const children = filterNodes(node.children);
+        if (children.length) {
+          result.push({ ...node, children });
+        }
+      }
+    }
+    return result;
+  };
+  return filterNodes(roots);
+});
+
+const stats = computed(() => {
+  const total = list.value.length;
+  const topLevel = list.value.filter((item) => item.parent_id === 0).length;
+  return { total, topLevel, children: total - topLevel };
 });
 
 // 编辑时不能把分类挂到自己或自己的后代下面，否则会形成循环。
@@ -130,7 +159,7 @@ const columns = [
     render(row) {
       return h(
         NSpace,
-        { size: 4, align: "center" },
+        { size: 4, align: "center", wrap: false },
         {
           default: () => [
             h(
@@ -185,6 +214,18 @@ async function loadCategories() {
   } finally {
     loading.value = false;
   }
+}
+
+function search() {
+  appliedKeyword.value = keyword.value.trim();
+  if (appliedKeyword.value) {
+    expandedKeys.value = list.value.map((item) => item.id);
+  }
+}
+
+function reset() {
+  keyword.value = "";
+  appliedKeyword.value = "";
 }
 
 function openCreate() {
@@ -251,11 +292,35 @@ onMounted(loadCategories);
 <template>
   <n-card title="分类列表">
     <template #header-extra>
-      <n-space>
-        <n-button @click="loadCategories">刷新列表</n-button>
-        <n-button type="primary" @click="openCreate">新增分类</n-button>
-      </n-space>
+      <n-button type="primary" @click="openCreate">新增分类</n-button>
     </template>
+
+    <div class="page-stats">
+      <div class="stat-card">
+        <span class="stat-label">分类总数</span>
+        <strong class="stat-value">{{ stats.total }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">顶级分类</span>
+        <strong class="stat-value success">{{ stats.topLevel }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">子分类</span>
+        <strong class="stat-value">{{ stats.children }}</strong>
+      </div>
+    </div>
+
+    <n-space align="center" style="margin-bottom: 16px">
+      <n-input
+        v-model:value="keyword"
+        placeholder="搜索分类名称"
+        clearable
+        style="width: 240px"
+        @keyup.enter="search"
+      />
+      <n-button type="primary" secondary @click="search">查询</n-button>
+      <n-button @click="reset">重置</n-button>
+    </n-space>
 
     <n-data-table
       size="small"
@@ -264,6 +329,8 @@ onMounted(loadCategories);
       :loading="loading"
       :row-key="(row) => row.id"
       v-model:expanded-row-keys="expandedKeys"
+      :single-line="false"
+      :scroll-x="700"
     />
 
     <n-modal

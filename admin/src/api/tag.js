@@ -4,8 +4,9 @@ export function fetchTags() {
   return request("/get_tag_list");
 }
 
-export function fetchAdminTags() {
-  return request("/admin/tag/list");
+export function fetchAdminTags(keyword = "") {
+  const query = keyword ? `?keyword=${encodeURIComponent(keyword)}` : "";
+  return request(`/admin/tag/list${query}`);
 }
 
 export function createAdminTag(payload) {

@@ -1,7 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { fetchCategories, fetchSiteProfile, fetchTags } from "./api/article";
+import {
+  fetchCategories,
+  fetchMyProfile,
+  fetchSiteProfile,
+  fetchTags,
+} from "./api/article";
 
 const route = useRoute();
 const router = useRouter();
@@ -15,13 +20,17 @@ function readUser() {
 }
 
 const user = ref(readUser());
+const myProfile = ref(null);
+const headerNickname = computed(
+  () => myProfile.value?.nickname || user.value?.nickname || ""
+);
 const userInitial = computed(() =>
-  (user.value?.nickname || "U").slice(0, 1).toUpperCase()
+  (headerNickname.value || "U").slice(0, 1).toUpperCase()
 );
 // 后台是独立应用，部署/开发地址不同，这里按需跳转。
 const adminUrl = import.meta.env.VITE_ADMIN_URL || "http://localhost:5174";
 
-// 站点管理员的公开个人资料，顶栏头像和首页个人卡片共用。
+// 站点管理员的公开个人资料，首页个人卡片使用。
 const account = reactive({ profile: null });
 provide("account", account);
 
@@ -33,6 +42,19 @@ async function loadAccount() {
   }
 }
 
+// 当前登录用户自己的资料，顶栏头像和昵称使用，避免误显示成站点管理员的头像。
+async function loadMyProfile() {
+  if (!localStorage.getItem("token")) {
+    myProfile.value = null;
+    return;
+  }
+  try {
+    myProfile.value = await fetchMyProfile();
+  } catch {
+    myProfile.value = null;
+  }
+}
+
 // 登录/退出后路由会变化，这里同步头部展示的用户信息与个人资料。
 watch(
   () => route.fullPath,
@@ -40,6 +62,7 @@ watch(
     const next = readUser();
     const changed = (next?.nickname || "") !== (user.value?.nickname || "");
     user.value = next;
+    loadMyProfile();
     if (changed) {
       loadAccount();
     }
@@ -50,6 +73,7 @@ function logout() {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
   user.value = null;
+  myProfile.value = null;
   account.profile = null;
   router.push("/");
 }
@@ -150,10 +174,13 @@ function onDocumentClick(event) {
 onMounted(() => {
   loadSiteData();
   loadAccount();
+  loadMyProfile();
+  window.addEventListener("my-profile-updated", loadMyProfile);
   document.addEventListener("click", onDocumentClick);
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("my-profile-updated", loadMyProfile);
   document.removeEventListener("click", onDocumentClick);
 });
 </script>
@@ -277,16 +304,21 @@ onBeforeUnmount(() => {
           >
             后台管理
           </a>
-          <div class="header-user-link" aria-label="个人信息">
+          <RouterLink
+            class="header-user-link"
+            :to="{ name: 'settings' }"
+            aria-label="账号设置"
+            title="账号设置"
+          >
             <img
-              v-if="account.profile?.avatar"
+              v-if="myProfile?.avatar"
               class="user-avatar-img"
-              :src="account.profile.avatar"
+              :src="myProfile.avatar"
               alt="头像"
             />
             <span v-else class="user-avatar">{{ userInitial }}</span>
-            <span class="header-nickname">{{ user.nickname }}</span>
-          </div>
+            <span class="header-nickname">{{ headerNickname }}</span>
+          </RouterLink>
           <button class="header-logout" type="button" @click="logout">
             退出
           </button>

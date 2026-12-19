@@ -47,6 +47,32 @@ func AuthRequired(c *gin.Context) {
 	c.Next()
 }
 
+// OptionalAuth 尝试解析 Authorization 里的 JWT：解析成功就把登录信息写入上下文，
+// 未携带或令牌无效也继续放行，供公开接口判断当前登录用户的状态（例如是否已点赞）。
+func OptionalAuth(c *gin.Context) {
+	const prefix = "Bearer "
+	header := c.GetHeader("Authorization")
+	if !strings.HasPrefix(header, prefix) {
+		c.Next()
+		return
+	}
+	parsed, err := jwt.ParseWithClaims(header[len(prefix):], &auth.Claims{}, func(t *jwt.Token) (any, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, jwt.ErrSignatureInvalid
+		}
+		return []byte(config.GetJWTConfig().Secret), nil
+	})
+	if err == nil && parsed.Valid {
+		if claims, ok := parsed.Claims.(*auth.Claims); ok {
+			auth.Set(c, auth.LoginInfo{
+				UID:  claims.UID,
+				Role: claims.Role,
+			})
+		}
+	}
+	c.Next()
+}
+
 // AdminRequired 在 AuthRequired 之后使用，拦下非管理员角色（role != 1）的请求。
 func AdminRequired(c *gin.Context) {
 	info, ok := auth.Get(c)

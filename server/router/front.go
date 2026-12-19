@@ -17,11 +17,16 @@ func RegisterFront(r *gin.Engine) {
 	// 分类列表（扁平结构，前端按 parent_id 组装成树）：GET /get_category_list
 	r.GET("/get_category_list", front.GetCategoryList)
 	// 文章详情，同时把浏览次数 +1：GET /get_details?articleId=1
-	r.GET("/get_details", front.GetDetails)
+	// 使用可选鉴权：携带 token 时返回当前用户是否已点赞，未携带也能正常访问。
+	r.GET("/get_details", middleware.OptionalAuth, front.GetDetails)
+	// 文章点赞 / 取消点赞：POST /article/:id/like，需要登录
+	r.POST("/article/:id/like", middleware.AuthRequired, front.ToggleLike)
 	// 浏览量排行榜：GET /get_viewsranking_list
 	r.GET("/get_viewsranking_list", front.GetRankings)
 	// 首页个人资料卡片：GET /get_profile，公开站点管理员资料与站点统计
 	r.GET("/get_profile", front.ProfileManagement.GetProfile)
+	// 当前登录用户自己的简要资料（顶栏昵称、头像）：GET /get_my_profile，需要登录
+	r.GET("/get_my_profile", middleware.AuthRequired, front.ProfileManagement.GetMyProfile)
 	// 首页个人置顶列表：GET /get_pinned_articles，按资料中保存的顺序返回置顶文章
 	r.GET("/get_pinned_articles", front.PinnedArticleManagement.GetPinnedArticles)
 
@@ -33,4 +38,12 @@ func RegisterFront(r *gin.Engine) {
 	commentGroup.Use(middleware.AuthRequired)
 	commentGroup.POST("", front.CreateComment)
 	commentGroup.DELETE("/:id", front.DeleteComment)
+
+	// ===== 前台 · 用户自己的账号设置（需要登录） =====
+	userGroup := r.Group("/user")
+	userGroup.Use(middleware.AuthRequired)
+	// 修改自己的昵称：PUT /user/profile
+	userGroup.PUT("/profile", front.ProfileManagement.UpdateMyProfile)
+	// 上传自己的头像：POST /user/avatar（multipart/form-data，字段名 avatar）
+	userGroup.POST("/avatar", front.ProfileManagement.UploadMyAvatar)
 }

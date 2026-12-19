@@ -1,6 +1,6 @@
 <script setup>
 import { computed, h, onMounted, ref, watch, watchEffect } from "vue";
-import { RouterView, useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   NAvatar,
   NDropdown,
@@ -10,17 +10,21 @@ import {
   NLayoutHeader,
   NLayoutSider,
   NMenu,
+  useDialog,
 } from "naive-ui";
 import {
   ChatbubbleEllipsesOutline,
+  CloseOutline,
   DocumentTextOutline,
   FolderOpenOutline,
   PersonCircleOutline,
   PricetagsOutline,
+  SettingsOutline,
 } from "@vicons/ionicons5";
 import { clearAuth, getUser } from "../utils/auth";
 import { fetchProfile } from "../api/profile";
 import { profileStore } from "../utils/profileStore";
+import { isTabDirty, removeTab, tabsStore } from "../utils/tabsStore";
 
 const FRONT_URL = import.meta.env.VITE_FRONT_URL || "http://localhost:5173";
 
@@ -37,11 +41,13 @@ const menuOptions = [
   },
   { label: "分类管理", key: "categories", icon: renderIcon(FolderOpenOutline) },
   { label: "标签管理", key: "tags", icon: renderIcon(PricetagsOutline) },
+  { label: "配置管理", key: "configs", icon: renderIcon(SettingsOutline) },
   { label: "个人资料", key: "profile", icon: renderIcon(PersonCircleOutline) },
 ];
 
 const route = useRoute();
 const router = useRouter();
+const dialog = useDialog();
 const user = getUser();
 const displayNickname = computed(
   () => profileStore.nickname || user?.nickname || ""
@@ -78,6 +84,43 @@ const activeKey = computed(() => {
 
 function onMenuSelect(key) {
   router.push({ name: key });
+}
+
+function activateTab(tab) {
+  if (tab.key !== route.fullPath) {
+    router.push(tab.key);
+  }
+}
+
+async function performCloseTab(tab) {
+  const index = tabsStore.tabs.findIndex((item) => item.key === tab.key);
+  if (index === -1) {
+    return;
+  }
+  if (tab.key !== route.fullPath) {
+    removeTab(tab.key);
+    return;
+  }
+  const nextTab = tabsStore.tabs[index + 1] || tabsStore.tabs[index - 1];
+  await router.push(nextTab ? nextTab.key : "/articles");
+  removeTab(tab.key);
+}
+
+function closeTab(tab) {
+  if (!isTabDirty(tab.key)) {
+    performCloseTab(tab);
+    return;
+  }
+  dialog.warning({
+    title: "未保存的更改",
+    content: "当前页签有尚未保存的内容，关闭后修改将丢失，确定关闭吗？",
+    positiveText: "仍然关闭",
+    negativeText: "继续编辑",
+    maskClosable: false,
+    onPositiveClick: () => {
+      performCloseTab(tab);
+    },
+  });
 }
 
 const userOptions = [
@@ -142,8 +185,33 @@ watchEffect(() => {
         </n-dropdown>
       </n-layout-header>
 
+      <div class="admin-tabs">
+        <div
+          v-for="tab in tabsStore.tabs"
+          :key="tab.key"
+          class="admin-tab"
+          :class="{ active: tab.key === route.fullPath }"
+          @click="activateTab(tab)"
+        >
+          <span>{{ tab.title }}</span>
+          <span
+            v-if="!tab.affix"
+            class="admin-tab-close"
+            title="关闭"
+            @click.stop="closeTab(tab)"
+          >
+            <n-icon size="13"><CloseOutline /></n-icon>
+          </span>
+        </div>
+      </div>
+
       <n-layout-content class="admin-content" :native-scrollbar="false">
-        <RouterView />
+        <component
+          :is="tab.component"
+          v-for="tab in tabsStore.tabs"
+          :key="`${tab.key}:${tab.version}`"
+          v-show="tab.key === route.fullPath"
+        />
       </n-layout-content>
     </n-layout>
   </n-layout>

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
   NAvatar,
@@ -22,9 +22,12 @@ import {
   uploadAvatar,
 } from "../../api/profile";
 import { profileStore } from "../../utils/profileStore";
+import { refreshTab, removeTab } from "../../utils/tabsStore";
 
+const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const tabKey = route.fullPath;
 
 const loading = ref(false);
 const saving = ref(false);
@@ -318,7 +321,9 @@ async function onSubmit() {
     localStorage.setItem("user", JSON.stringify(storedUser));
     profileStore.nickname = nickname;
     message.success("个人信息已保存");
-    router.push({ name: "profile" });
+    await router.push({ name: "profile" });
+    removeTab(tabKey);
+    refreshTab("/profile");
   } catch (err) {
     message.error(err.message);
   } finally {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, h, onMounted, reactive, ref } from "vue";
+import { h, onMounted, reactive, ref } from "vue";
 import {
   NButton,
   NCard,
@@ -9,48 +9,36 @@ import {
   NInput,
   NModal,
   NPopconfirm,
-  NSelect,
   NSpace,
   useMessage,
 } from "naive-ui";
-import { fetchCategories } from "../../api/category";
 import {
   createAdminTag,
   deleteAdminTag,
   fetchAdminTags,
   updateAdminTag,
 } from "../../api/tag";
-import { buildCategoryOptions } from "../../utils/category";
 
 const message = useMessage();
 
 const list = ref([]);
-const categories = ref([]);
 const loading = ref(false);
+const keyword = ref("");
+const stats = ref({ total: 0, articles: 0 });
 
 const modalVisible = ref(false);
 const saving = ref(false);
 const deletingId = ref(0);
-const form = reactive({ id: 0, name: "", categoryId: 0 });
-
-const categoryNames = computed(() =>
-  Object.fromEntries(categories.value.map((item) => [item.id, item.name]))
-);
-
-const categoryOptions = computed(() => [
-  { label: "未分类", value: 0 },
-  ...buildCategoryOptions(categories.value),
-]);
+const form = reactive({ id: 0, name: "" });
 
 const columns = [
   { title: "ID", key: "id", width: 80 },
   { title: "标签名称", key: "name" },
   {
-    title: "所属分类",
-    key: "category_id",
-    width: 180,
-    render: (row) =>
-      categoryNames.value[row.category_id] || (row.category_id || "未分类"),
+    title: "文章数量",
+    key: "article_count",
+    width: 120,
+    render: (row) => row.article_count ?? 0,
   },
   {
     title: "操作",
@@ -59,7 +47,7 @@ const columns = [
     render(row) {
       return h(
         NSpace,
-        { size: 4, align: "center" },
+        { size: 4, align: "center", wrap: false },
         {
           default: () => [
             h(
@@ -101,12 +89,8 @@ const columns = [
 async function loadTags() {
   loading.value = true;
   try {
-    const [tagData, categoryData] = await Promise.all([
-      fetchAdminTags(),
-      fetchCategories(),
-    ]);
+    const tagData = await fetchAdminTags(keyword.value.trim());
     list.value = tagData.list ?? [];
-    categories.value = categoryData.List ?? [];
   } catch (err) {
     message.error(err.message);
     list.value = [];
@@ -115,17 +99,37 @@ async function loadTags() {
   }
 }
 
+async function loadStats() {
+  try {
+    const data = await fetchAdminTags("");
+    const all = data.list ?? [];
+    stats.value = {
+      total: all.length,
+      articles: all.reduce((sum, item) => sum + (item.article_count ?? 0), 0),
+    };
+  } catch {
+    // 统计加载失败不影响标签列表使用
+  }
+}
+
+function search() {
+  loadTags();
+}
+
+function reset() {
+  keyword.value = "";
+  loadTags();
+}
+
 function openCreate() {
   form.id = 0;
   form.name = "";
-  form.categoryId = 0;
   modalVisible.value = true;
 }
 
 function openEdit(row) {
   form.id = row.id;
   form.name = row.name;
-  form.categoryId = row.category_id || 0;
   modalVisible.value = true;
 }
 
@@ -140,7 +144,7 @@ async function submit() {
   }
   saving.value = true;
   try {
-    const payload = { name, category_id: form.categoryId };
+    const payload = { name };
     if (form.id > 0) {
       await updateAdminTag(form.id, payload);
       message.success("修改标签成功");
@@ -149,7 +153,7 @@ async function submit() {
       message.success("新增标签成功");
     }
     modalVisible.value = false;
-    await loadTags();
+    await Promise.all([loadTags(), loadStats()]);
   } catch (err) {
     message.error(err.message);
   } finally {
@@ -165,7 +169,7 @@ async function removeTag(item) {
   try {
     await deleteAdminTag(item.id);
     message.success("删除标签成功");
-    await loadTags();
+    await Promise.all([loadTags(), loadStats()]);
   } catch (err) {
     message.error(err.message);
   } finally {
@@ -173,17 +177,40 @@ async function removeTag(item) {
   }
 }
 
-onMounted(loadTags);
+onMounted(() => {
+  loadTags();
+  loadStats();
+});
 </script>
 
 <template>
   <n-card title="标签列表">
     <template #header-extra>
-      <n-space>
-        <n-button @click="loadTags">刷新列表</n-button>
-        <n-button type="primary" @click="openCreate">新增标签</n-button>
-      </n-space>
+      <n-button type="primary" @click="openCreate">新增标签</n-button>
     </template>
+
+    <div class="page-stats">
+      <div class="stat-card">
+        <span class="stat-label">标签总数</span>
+        <strong class="stat-value">{{ stats.total }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">关联文章数</span>
+        <strong class="stat-value success">{{ stats.articles }}</strong>
+      </div>
+    </div>
+
+    <n-space align="center" style="margin-bottom: 16px">
+      <n-input
+        v-model:value="keyword"
+        placeholder="搜索标签名称"
+        clearable
+        style="width: 240px"
+        @keyup.enter="search"
+      />
+      <n-button type="primary" secondary @click="search">查询</n-button>
+      <n-button @click="reset">重置</n-button>
+    </n-space>
 
     <n-data-table
       size="small"
@@ -191,6 +218,8 @@ onMounted(loadTags);
       :data="list"
       :loading="loading"
       :row-key="(row) => row.id"
+      :single-line="false"
+      :scroll-x="700"
     />
 
     <n-modal
@@ -208,12 +237,6 @@ onMounted(loadTags);
             :maxlength="64"
             show-count
             @keyup.enter="submit"
-          />
-        </n-form-item>
-        <n-form-item label="所属分类" style="margin-top: 14px">
-          <n-select
-            v-model:value="form.categoryId"
-            :options="categoryOptions"
           />
         </n-form-item>
       </n-form>

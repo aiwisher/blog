@@ -2,6 +2,7 @@ package front
 
 import (
 	"blog/dao"
+	"blog/dao/auth"
 	"blog/dao/model"
 	"blog/helper"
 	"encoding/json"
@@ -59,7 +60,9 @@ func (r profileManagement) GetProfile(c *gin.Context) {
 		Hobbies:        make([]string, 0),
 	}
 
-	if err := dao.Db.Model(&model.Article{}).Count(&resp.Stats.ArticleCount).Error; err != nil {
+	if err := dao.Db.Model(&model.Article{}).
+		Where("status = ?", model.ArticleStatusPublished).
+		Count(&resp.Stats.ArticleCount).Error; err != nil {
 		helper.Error(c, 1, "获取站点统计失败")
 		return
 	}
@@ -105,6 +108,47 @@ func (r profileManagement) GetProfile(c *gin.Context) {
 	resp.Hobbies = decodeProfileStringList(profile.Hobbies)
 
 	helper.Success(c, resp, "获取个人信息成功")
+}
+
+// MyProfileResp 是当前登录用户自己的简要资料。
+type MyProfileResp struct {
+	UserID   int64  `json:"user_id"`
+	Nickname string `json:"nickname"`
+	Email    string `json:"email"`
+	Avatar   string `json:"avatar"`
+}
+
+// GetMyProfile 返回当前登录用户自己的昵称、邮箱和头像，供前台顶栏展示。
+// 请求示例：GET /get_my_profile（需要登录）
+func (r profileManagement) GetMyProfile(c *gin.Context) {
+	info, ok := auth.Get(c)
+	if !ok {
+		helper.Error(c, 1, "请先登录")
+		return
+	}
+
+	var user model.User
+	if err := dao.Db.Select("id, nickname, email").First(&user, info.UID).Error; err != nil {
+		helper.Error(c, 1, "用户不存在")
+		return
+	}
+
+	avatar := ""
+	var profile model.UserProfile
+	err := dao.Db.Select("avatar").Where("user_id = ?", user.ID).First(&profile).Error
+	if err == nil {
+		avatar = profile.Avatar
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		helper.Error(c, 1, "获取个人信息失败")
+		return
+	}
+
+	helper.Success(c, MyProfileResp{
+		UserID:   user.ID,
+		Nickname: user.Nickname,
+		Email:    user.Email,
+		Avatar:   avatar,
+	}, "获取个人信息成功")
 }
 
 func decodeProfileStringList(raw string) []string {

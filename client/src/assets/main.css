@@ -1355,6 +1355,129 @@ button.tag:hover {
   background: #f7f9fa;
 }
 
+/* ---------- 文章点赞 ---------- */
+
+.article-like-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.like-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.like-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.like-btn.is-liked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.like-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.like-icon path {
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.like-btn.is-liked .like-icon path {
+  fill: currentColor;
+}
+
+.like-count {
+  font-weight: 600;
+}
+
+.like-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+/* ---------- 文章版权声明 ---------- */
+
+.article-copyright {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.copyright-row {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+
+.copyright-label {
+  flex-shrink: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.copyright-value {
+  min-width: 0;
+  word-break: break-all;
+}
+
+.copyright-link a,
+.copyright-license {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.copyright-link a:hover,
+.copyright-license:hover {
+  color: var(--accent);
+}
+
+.copy-link-btn {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.copy-link-btn:hover {
+  text-decoration: underline;
+}
+
 /* ---------- 文章评论 ---------- */
 
 .comment-card {
@@ -1518,6 +1641,21 @@ button.tag:hover {
 .comment-time {
   color: var(--text-tertiary);
   font-size: 12px;
+}
+
+.comment-pending-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.comment-item-pending .comment-content {
+  color: var(--text-tertiary);
 }
 
 .comment-delete {

@@ -132,7 +132,7 @@ func (r profileManagement) GetMyArticles(c *gin.Context) {
 	list := make([]MyArticleItem, 0)
 	if err := dao.Db.Table(model.TableNameArticle).
 		Select("id, title, created_at, view_count, category_id").
-		Where("user_id = ?", user.ID).
+		Where("user_id = ? AND status = ?", user.ID, model.ArticleStatusPublished).
 		Order("id desc").
 		Limit(200).
 		Scan(&list).Error; err != nil {
@@ -402,7 +402,7 @@ func filterOwnArticleIDs(userID int64, ids []int64) ([]int64, error) {
 
 	var ownIDs []int64
 	if err := dao.Db.Table(model.TableNameArticle).
-		Where("user_id = ? AND id IN ?", userID, ordered).
+		Where("user_id = ? AND id IN ? AND status = ?", userID, ordered, model.ArticleStatusPublished).
 		Pluck("id", &ownIDs).Error; err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func loadPinnedArticles(raw string) []PinnedArticle {
 
 	var articles []model.Article
 	if err := dao.Db.Select("id, title, created_at, view_count").
-		Where("id IN ?", ids).
+		Where("id IN ? AND status = ?", ids, model.ArticleStatusPublished).
 		Find(&articles).Error; err != nil {
 		return result
 	}

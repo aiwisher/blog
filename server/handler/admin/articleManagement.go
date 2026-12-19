@@ -9,13 +9,17 @@
 package admin
 
 import (
+	"blog/ai"
 	"blog/dao"       // dao.Db：进程内全局唯一的 *gorm.DB 数据库连接
 	"blog/dao/auth"  // auth.Get：从 gin.Context 读取登录中间件写入的 UID / Role
 	"blog/dao/model" // gentool 生成的表模型（Article、ArticleTag、User 等）
 	"blog/helper"    // helper.Success / helper.Error：项目统一的响应格式
-	"errors"         // errors.New 造错误、errors.Is 判断错误链里有没有某个哨兵错误
-	"strconv"        // strconv.ParseInt：把 URL 里的字符串 id 转成 int64
-	"strings"        // strings.TrimSpace：去掉首尾空白字符
+	"context"
+	"errors"  // errors.New 造错误、errors.Is 判断错误链里有没有某个哨兵错误
+	"strconv" // strconv.ParseInt：把 URL 里的字符串 id 转成 int64
+	"strings" // strings.TrimSpace：去掉首尾空白字符
+	"time"    // 文章 AI 写作超时控制
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -54,6 +58,7 @@ func (r articleManagement) Index(c *gin.Context) {
 		PageSize   int    `form:"pageSize"`   // 每页条数，最大 10
 		CategoryId int    `form:"categoryId"` // 分类 ID，0 表示不按分类筛选
 		Keyword    string `form:"keyword"`    // 标题关键字，空串表示不筛选
+		Status     string `form:"status"`     // 文章状态：空串表示全部，0 草稿，1 已发布
 	}
 	// Resp 里的文章直接带 category_id 字段（一篇文章只属于一个分类）。
 	type Resp struct {
@@ -98,6 +103,19 @@ func (r articleManagement) Index(c *gin.Context) {
 		query = query.Where("title LIKE ?", "%"+keyword+"%")
 	}
 
+	// 按状态筛选：不传表示全部，传 0 只看草稿，传 1 只看已发布。
+	if req.Status != "" {
+		switch req.Status {
+		case "0":
+			query = query.Where("article.status = ?", model.ArticleStatusDraft)
+		case "1":
+			query = query.Where("article.status = ?", model.ArticleStatusPublished)
+		default:
+			helper.Error(c, 1, "文章状态参数不合法")
+			return
+		}
+	}
+
 	// 先统计“满足筛选条件”的总数，前端用它计算总页数。
 	// Count 会在独立的新会话里执行 SELECT count(*)，不会影响后面 query 的分页参数。
 	var total int64
@@ -124,18 +142,141 @@ func (r articleManagement) Index(c *gin.Context) {
 	helper.Success(c, Resp{List: list, Total: int(total)}, "获取文章列表成功")
 }
 
+// articleStatsResp 是后台文章管理页顶部统计卡片的数据。
+type articleStatsResp struct {
+	Total     int64 `json:"total"`
+	Published int64 `json:"published"`
+	Draft     int64 `json:"draft"`
+	ViewTotal int64 `json:"view_total"`
+}
+
+// Stats 统计全部文章的数量、状态分布与总浏览量。
+// 请求示例：GET /admin/article/stats
+func (r articleManagement) Stats(c *gin.Context) {
+	var stats articleStatsResp
+	if err := dao.Db.Model(&model.Article{}).
+		Select(
+			"COUNT(*) AS total, "+
+				"COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS published, "+
+				"COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS draft, "+
+				"COALESCE(SUM(view_count), 0) AS view_total",
+			model.ArticleStatusPublished, model.ArticleStatusDraft,
+		).Scan(&stats).Error; err != nil {
+		helper.Error(c, 1, "获取文章统计失败")
+		return
+	}
+	helper.Success(c, stats, "获取文章统计成功")
+}
+
+// AIAssist 根据已填写的标题和正文（大纲/片段）调用 AI 补全或润色文章。
+// 请求示例：POST /admin/article/ai-assist
+//
+//	body：{"title":"Go 切片入门","content":"## 大纲\n- 定义\n- 用法","mode":"complete"}
+//	mode 取值：complete 一键补全（返回需要追加到末尾的内容），polish 一键润色（返回润色后的完整正文）；
+//	两种模式均可额外传 prompt 作为本次请求的完整提示词，留空时使用系统默认提示词。
+func (r articleManagement) AIAssist(c *gin.Context) {
+	var req struct {
+		Title   string `json:"title"`
+		Content string `json:"content"`
+		Mode    string `json:"mode"`
+		Prompt  string `json:"prompt"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		helper.Error(c, 1, "请求参数格式不正确")
+		return
+	}
+
+	title := strings.TrimSpace(req.Title)
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	prompt := strings.TrimSpace(req.Prompt)
+	if mode != "complete" && mode != "polish" {
+		helper.Error(c, 1, "AI 助手模式不合法")
+		return
+	}
+	if title == "" && strings.TrimSpace(req.Content) == "" {
+		helper.Error(c, 1, "请先填写文章标题或正文大纲，再使用 AI 写作助手")
+		return
+	}
+	if mode == "polish" && strings.TrimSpace(req.Content) == "" {
+		helper.Error(c, 1, "请先输入需要润色的正文内容")
+		return
+	}
+	if utf8.RuneCountInString(req.Content) > 30000 {
+		helper.Error(c, 1, "正文过长，暂不支持 AI 处理")
+		return
+	}
+	if utf8.RuneCountInString(prompt) > 4000 {
+		helper.Error(c, 1, "润色提示词不能超过 4000 个字")
+		return
+	}
+
+	settings := ai.LoadSettings()
+	// AI 写作耗时明显长于评论审核，单独放宽到 60 秒超时。
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	defer cancel()
+
+	var (
+		result string
+		err    error
+	)
+	if mode == "polish" {
+		result, err = ai.PolishArticle(ctx, settings, title, req.Content, prompt)
+	} else {
+		result, err = ai.CompleteArticle(ctx, settings, title, req.Content, prompt)
+	}
+	if err != nil {
+		helper.Error(c, 1, "AI 生成失败："+err.Error())
+		return
+	}
+	helper.Success(c, gin.H{"mode": mode, "content": result}, "AI 生成成功")
+}
+
 // articleUpsertReq 是新增（Create）和修改（Update）共用的请求体。
 // upsert 在这里是“写入”的意思：两个接口字段完全一样，所以复用同一个结构体。
+// 字段是否必填由 validateArticleReq 按目标状态区分，这里不再用 binding 标签。
 type articleUpsertReq struct {
-	// binding:"required" 由 ShouldBindJSON 触发校验：
-	//   - 字符串：空串 "" 算未提供；
-	//   - 切片：nil 或长度为 0 算未提供。
-	Title   string `json:"title" binding:"required"`
-	Content string `json:"content" binding:"required"`
-	// 一篇文章只能属于一个分类，分类 ID 必填且必须为正数。
-	CategoryID int64 `json:"category_id" binding:"required"`
-	// 标签可以为空（文章不一定打标签），所以不加 required。
+	Title   string `json:"title"`
+	Content string `json:"content"`
+	// 一篇文章只能属于一个分类；草稿允许不选分类（传 0）。
+	CategoryID int64 `json:"category_id"`
+	// 标签可以为空（文章不一定打标签）。
 	TagIDs []int64 `json:"tag_ids"`
+	// 0 草稿 1 已发布；不传时按已发布处理，兼容旧调用。
+	Status *int8 `json:"status"`
+}
+
+// resolveArticleStatus 解析请求里的状态字段，缺省视为已发布。
+func resolveArticleStatus(raw *int8) (int8, error) {
+	if raw == nil {
+		return model.ArticleStatusPublished, nil
+	}
+	if *raw != model.ArticleStatusDraft && *raw != model.ArticleStatusPublished {
+		return 0, errors.New("文章状态不合法")
+	}
+	return *raw, nil
+}
+
+// validateArticleReq 按目标状态校验字段并回写去掉首尾空白的标题：
+//   - 发布：标题、正文、分类全部必填；
+//   - 草稿：标题或正文至少一项非空，分类可以留空。
+func validateArticleReq(req *articleUpsertReq, status int8) error {
+	req.Title = strings.TrimSpace(req.Title)
+	if req.CategoryID < 0 {
+		return errors.New("分类不合法")
+	}
+	if status == model.ArticleStatusPublished {
+		if req.Title == "" || strings.TrimSpace(req.Content) == "" {
+			return errors.New("标题和内容不能为空")
+		}
+		if req.CategoryID <= 0 {
+			return errors.New("分类不能为空")
+		}
+		return nil
+	}
+	if req.Title == "" && strings.TrimSpace(req.Content) == "" {
+		return errors.New("草稿至少需要填写标题或正文")
+	}
+	return nil
 }
 
 // articleDetailResp 是编辑页回显所需的数据。
@@ -147,6 +288,7 @@ type articleDetailResp struct {
 	Content    string  `json:"content"`
 	CategoryID int64   `json:"category_id"`
 	TagIDs     []int64 `json:"tag_ids"`
+	Status     int8    `json:"status"`
 }
 
 // currentUser 取出“当前登录用户”的 ID 和昵称，用于文章归属与作者展示名。
@@ -222,22 +364,19 @@ func replaceArticleTags(tx *gorm.DB, articleID int64, tagIDs []int64) error {
 // 文章主体和标签关系在同一个事务里写入，保证要么都成功、要么都失败。
 func (r articleManagement) Create(c *gin.Context) {
 	var req articleUpsertReq
-	// ShouldBindJSON 解析请求体，并按 json tag + binding 规则做校验。
-	// 失败时不把底层错误直接抛给用户，只返回统一的提示，避免暴露内部细节。
+	// ShouldBindJSON 解析请求体，失败说明 JSON 格式或字段类型不对。
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "标题、内容和分类不能为空")
+		helper.Error(c, 1, "文章参数格式不正确")
 		return
 	}
 
-	// binding:"required" 认为 "   " 是“有值”的，所以还要 TrimSpace 后判空，
-	// 防止只靠空格绕过校验。
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" || strings.TrimSpace(req.Content) == "" {
-		helper.Error(c, 1, "标题和内容不能为空")
+	status, err := resolveArticleStatus(req.Status)
+	if err != nil {
+		helper.Error(c, 1, err.Error())
 		return
 	}
-	if req.CategoryID <= 0 {
-		helper.Error(c, 1, "分类不能为空")
+	if err := validateArticleReq(&req, status); err != nil {
+		helper.Error(c, 1, err.Error())
 		return
 	}
 
@@ -256,6 +395,7 @@ func (r articleManagement) Create(c *gin.Context) {
 		UserID:  user.ID,
 		Title:   req.Title,
 		Content: req.Content,
+		Status:  status,
 		// ID、CreatedAt、ViewCount 故意不赋值：
 		//   - ID 由数据库自增；
 		//   - CreatedAt 有 DEFAULT CURRENT_TIMESTAMP；
@@ -332,6 +472,7 @@ func (r articleManagement) Edit(c *gin.Context) {
 		Content:    article.Content,
 		CategoryID: article.CategoryID,
 		TagIDs:     tagIDs,
+		Status:     article.Status,
 	}, "获取文章成功")
 }
 
@@ -353,16 +494,16 @@ func (r articleManagement) Update(c *gin.Context) {
 	// 校验逻辑与 Create 完全一致，复用同一个请求体和同一套检查。
 	var req articleUpsertReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "标题、内容和分类不能为空")
+		helper.Error(c, 1, "文章参数格式不正确")
 		return
 	}
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" || strings.TrimSpace(req.Content) == "" {
-		helper.Error(c, 1, "标题和内容不能为空")
+	status, err := resolveArticleStatus(req.Status)
+	if err != nil {
+		helper.Error(c, 1, err.Error())
 		return
 	}
-	if req.CategoryID <= 0 {
-		helper.Error(c, 1, "分类不能为空")
+	if err := validateArticleReq(&req, status); err != nil {
+		helper.Error(c, 1, err.Error())
 		return
 	}
 
@@ -385,6 +526,7 @@ func (r articleManagement) Update(c *gin.Context) {
 			"title":       req.Title,
 			"content":     req.Content,
 			"category_id": req.CategoryID,
+			"status":      status,
 		}).Error; err != nil {
 			return err
 		}

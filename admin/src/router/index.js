@@ -6,9 +6,11 @@ import ArticleFormView from "../views/article/ArticleFormView.vue";
 import CommentListView from "../views/comment/CommentListView.vue";
 import CategoryView from "../views/category/CategoryView.vue";
 import TagView from "../views/tag/TagView.vue";
+import ConfigView from "../views/config/ConfigView.vue";
 import ProfileView from "../views/profile/ProfileView.vue";
 import ProfileEditView from "../views/profile/ProfileEditView.vue";
 import { clearAuth, getToken, getUser } from "../utils/auth";
+import { addTab, resetTabs } from "../utils/tabsStore";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -60,6 +62,12 @@ const router = createRouter({
           meta: { title: "标签管理" },
         },
         {
+          path: "configs",
+          name: "configs",
+          component: ConfigView,
+          meta: { title: "配置管理" },
+        },
+        {
           path: "profile",
           name: "profile",
           component: ProfileView,
@@ -81,6 +89,7 @@ router.beforeEach((to) => {
   const isAdmin = getUser()?.role === 1;
 
   if (to.meta.public) {
+    resetTabs();
     return getToken() && isAdmin ? { name: "articles" } : true;
   }
   if (!getToken()) {
@@ -91,6 +100,10 @@ router.beforeEach((to) => {
     return { name: "login" };
   }
   return true;
+});
+
+router.afterEach((to) => {
+  addTab(to);
 });
 
 export default router;

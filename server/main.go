@@ -2,12 +2,16 @@
 package main
 
 import (
+	"blog/ai"
 	"blog/config"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/middleware"
 	"blog/router"
+	"blog/worker"
+	"context"
 	"fmt"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,9 +22,13 @@ func main() {
 	r := gin.Default()
 
 	// 新表由这里自动迁移创建，新增字段后重启服务即可同步表结构。
-	if err := dao.Db.AutoMigrate(&model.UserProfile{}, &model.Comment{}); err != nil {
+	if err := dao.Db.AutoMigrate(&model.UserProfile{}, &model.Comment{}, &model.ArticleLike{}, &model.AIReviewLog{}); err != nil {
 		panic(err)
 	}
+	if err := ai.EnsureDefaults(); err != nil {
+		log.Printf("初始化 AI 审阅默认配置失败: %v", err)
+	}
+	worker.Start(context.Background())
 
 	// CORS 中间件：前端 Vite 开发服务器（5173 端口）和后端（8008 端口）端口不同，
 	// 浏览器会按跨域请求处理，这里允许任意来源访问。

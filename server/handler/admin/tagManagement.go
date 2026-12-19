@@ -26,19 +26,31 @@ func init() {
 }
 
 // tagSaveReq 是新增和修改标签共用的请求体。
-// CategoryID 为 0 表示未分类；大于 0 时必须是已存在的分类。
 type tagSaveReq struct {
-	Name       string `json:"name" binding:"required"`
-	CategoryID int64  `json:"category_id"`
+	Name string `json:"name" binding:"required"`
 }
 
-// List 查询全部标签。
-// 请求示例：GET /admin/tag/list
+// tagListItem 是后台标签列表的返回项，包含标签下的文章数量。
+type tagListItem struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	ArticleCount int64  `json:"article_count"`
+}
+
+// List 查询标签列表，支持按名称模糊搜索，并统计每个标签关联的文章数量。
+// 请求示例：GET /admin/tag/list?keyword=Go
 func (r tagManagement) List(c *gin.Context) {
-	list := make([]model.Tag, 0)
-	if err := dao.Db.Model(&model.Tag{}).
-		Order("id ASC").
-		Find(&list).Error; err != nil {
+	list := make([]tagListItem, 0)
+	query := dao.Db.Table(model.TableNameTag+" AS t").
+		Select("t.id, t.name, COUNT(at.article_id) AS article_count").
+		Joins("LEFT JOIN " + model.TableNameArticleTag + " AS at ON at.tag_id = t.id").
+		Group("t.id, t.name").
+		Order("t.id ASC")
+	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
+		// 与文章列表一致：LIKE 中的 % 与 _ 会被当作通配符。
+		query = query.Where("t.name LIKE ?", "%"+keyword+"%")
+	}
+	if err := query.Scan(&list).Error; err != nil {
 		helper.Error(c, 1, "获取标签列表失败")
 		return
 	}
@@ -46,7 +58,7 @@ func (r tagManagement) List(c *gin.Context) {
 }
 
 // Create 新增一个标签。
-// 请求示例：POST /admin/tag {"name":"Go","category_id":4}
+// 请求示例：POST /admin/tag {"name":"Go"}
 func (r tagManagement) Create(c *gin.Context) {
 	var req tagSaveReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -56,10 +68,6 @@ func (r tagManagement) Create(c *gin.Context) {
 
 	name, msg := normalizeTagName(req.Name)
 	if msg != "" {
-		helper.Error(c, 1, msg)
-		return
-	}
-	if msg := checkTagCategory(req.CategoryID); msg != "" {
 		helper.Error(c, 1, msg)
 		return
 	}
@@ -73,10 +81,7 @@ func (r tagManagement) Create(c *gin.Context) {
 		return
 	}
 
-	tag := model.Tag{
-		Name:       name,
-		CategoryID: req.CategoryID,
-	}
+	tag := model.Tag{Name: name}
 	if err := dao.Db.Create(&tag).Error; err != nil {
 		helper.Error(c, 1, "新增标签失败")
 		return
@@ -84,8 +89,8 @@ func (r tagManagement) Create(c *gin.Context) {
 	helper.Success(c, gin.H{"id": tag.ID}, "新增标签成功")
 }
 
-// Update 修改标签名称和所属分类。
-// 请求示例：PUT /admin/tag/1 {"name":"Golang","category_id":4}
+// Update 修改标签名称。
+// 请求示例：PUT /admin/tag/1 {"name":"Golang"}
 func (r tagManagement) Update(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -103,13 +108,9 @@ func (r tagManagement) Update(c *gin.Context) {
 		helper.Error(c, 1, msg)
 		return
 	}
-	if msg := checkTagCategory(req.CategoryID); msg != "" {
-		helper.Error(c, 1, msg)
-		return
-	}
 
 	var tag model.Tag
-	if err := dao.Db.Select("id, name, category_id").First(&tag, id).Error; err != nil {
+	if err := dao.Db.Select("id, name").First(&tag, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			helper.Error(c, 1, "标签不存在")
 			return
@@ -131,8 +132,7 @@ func (r tagManagement) Update(c *gin.Context) {
 	if err := dao.Db.Model(&model.Tag{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
-			"name":        name,
-			"category_id": req.CategoryID,
+			"name": name,
 		}).Error; err != nil {
 		helper.Error(c, 1, "修改标签失败")
 		return
@@ -188,27 +188,6 @@ func normalizeTagName(raw string) (string, string) {
 		return "", "标签名称不能超过 64 个字符"
 	}
 	return name, ""
-}
-
-// checkTagCategory 校验所属分类是否合法：0 表示未分类；
-// 大于 0 时要求分类存在。返回空串表示合法，非空为给用户看的错误提示。
-func checkTagCategory(categoryID int64) string {
-	if categoryID < 0 {
-		return "所属分类不合法"
-	}
-	if categoryID == 0 {
-		return ""
-	}
-	var count int64
-	if err := dao.Db.Model(&model.Category{}).
-		Where("id = ?", categoryID).
-		Count(&count).Error; err != nil {
-		return "校验所属分类失败，请稍后重试"
-	}
-	if count == 0 {
-		return "所属分类不存在"
-	}
-	return ""
 }
 
 // tagNameExists 判断标签名是否已被占用（excludeID 用于修改时排除自己）。

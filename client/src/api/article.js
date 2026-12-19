@@ -26,12 +26,30 @@ export function fetchArticleDetail(articleId) {
   return request(`/get_details?articleId=${articleId}`);
 }
 
+export function toggleArticleLike(articleId) {
+  return request(`/article/${articleId}/like`, { method: "POST" });
+}
+
 export function fetchRankings() {
   return request("/get_viewsranking_list");
 }
 
 export function fetchSiteProfile() {
   return request("/get_profile");
+}
+
+export function fetchMyProfile() {
+  return request("/get_my_profile");
+}
+
+export function updateMyProfile(payload) {
+  return request("/user/profile", { method: "PUT", body: payload });
+}
+
+export function uploadMyAvatar(file) {
+  const form = new FormData();
+  form.append("avatar", file);
+  return request("/user/avatar", { method: "POST", body: form });
 }
 
 export function fetchPinnedArticles() {
