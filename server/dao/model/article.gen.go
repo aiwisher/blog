@@ -15,10 +15,15 @@ type Article struct {
 	ID         int64     `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`                      // 主键ID
 	CategoryID int64     `gorm:"column:category_id;not null;comment:分类ID，分类表的主键ID" json:"category_id"`                // 分类ID，分类表的主键ID
 	Author     string    `gorm:"column:author;not null;comment:作者" json:"author"`                                     // 作者
+	UserID     int64     `gorm:"column:user_id;not null;default:1;comment:作者用户ID" json:"user_id"`                     // 作者用户ID
 	CreatedAt  time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP;comment:创建时间" json:"created_at"` // 创建时间
 	Title      string    `gorm:"column:title;not null;comment:标题" json:"title"`                                       // 标题
 	Content    string    `gorm:"column:content;not null;comment:内容" json:"content"`                                   // 内容
-	ViewCount  int32     `gorm:"column:view_count;not null;comment:浏览次数" json:"view_count"`                           // 浏览次数
+	// 故意不加 default 标签：GORM 会给带 default 的零值字段自动填默认值，
+	// 导致新建草稿（status=0）被数据库默认值 1 覆盖成已发布。
+	Status    int8  `gorm:"column:status;not null;comment:0草稿 1已发布" json:"status"`     // 0草稿 1已发布
+	ViewCount int32 `gorm:"column:view_count;not null;comment:浏览次数" json:"view_count"` // 浏览次数
+	LikeCount int32 `gorm:"column:like_count;not null;comment:点赞数" json:"like_count"`  // 点赞数
 }
 
 // TableName Article's table name

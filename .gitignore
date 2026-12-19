@@ -28,6 +28,9 @@ node_modules/
 # 构建产物
 dist/
 
+# Vditor 静态资源副本（由 admin/scripts/sync-vditor-assets.mjs 从 node_modules 生成）
+admin/public/vditor/
+
 # ===== 环境变量与密钥 =====
 # server/.env 含数据库密码、JWT_SECRET，禁止提交
 .env
@@ -43,3 +46,6 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# ===== 运行时上传文件 =====
+server/uploads/

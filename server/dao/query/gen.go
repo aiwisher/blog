@@ -22,6 +22,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		ArticleTag: newArticleTag(db, opts...),
 		Category:   newCategory(db, opts...),
 		Tag:        newTag(db, opts...),
+		User:       newUser(db, opts...),
 	}
 }
 
@@ -32,6 +33,7 @@ type Query struct {
 	ArticleTag articleTag
 	Category   category
 	Tag        tag
+	User       user
 }
 
 func (q *Query) Available() bool { return q.db != nil }
@@ -45,6 +47,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		ArticleTag: q.ArticleTag.clone(db),
 		Category:   q.Category.clone(db),
 		Tag:        q.Tag.clone(db),
+		User:       q.User.clone(db),
 	}
 }
 
@@ -63,6 +66,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		ArticleTag: q.ArticleTag.replaceDB(db),
 		Category:   q.Category.replaceDB(db),
 		Tag:        q.Tag.replaceDB(db),
+		User:       q.User.replaceDB(db),
 	}
 }
 
@@ -71,6 +75,7 @@ type queryCtx struct {
 	ArticleTag *articleTagDo
 	Category   *categoryDo
 	Tag        *tagDo
+	User       *userDo
 }
 
 func (q *Query) WithContext(ctx context.Context) *queryCtx {
@@ -79,6 +84,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		ArticleTag: q.ArticleTag.WithContext(ctx),
 		Category:   q.Category.WithContext(ctx),
 		Tag:        q.Tag.WithContext(ctx),
+		User:       q.User.WithContext(ctx),
 	}
 }
 

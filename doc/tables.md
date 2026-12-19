@@ -10,8 +10,11 @@ CREATE TABLE `article`
     `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `title`      VARCHAR(255) NOT NULL COMMENT '标题',
     `content`    LONGTEXT     NOT NULL COMMENT '内容',
+    `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '0草稿 1已发布',
     `view_count` INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '浏览次数',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_category_id` (`category_id`),
+    KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章表';
 ```
 
@@ -38,6 +41,20 @@ CREATE TABLE `tag`
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标签表';
 ```
 
+## 配置表
+```sql
+CREATE TABLE `config`
+(
+    `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name`       VARCHAR(128)    NOT NULL COMMENT '配置名字',
+    `value`      TEXT            NOT NULL COMMENT '配置值',
+    `group_name` VARCHAR(64)     NOT NULL DEFAULT '' COMMENT '所属分组',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_name` (`name`),
+    KEY `idx_group_name` (`group_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='配置表';
+```
+
 ## 文章标签关系表
 ```sql
 CREATE TABLE `article_tag`
@@ -53,15 +70,85 @@ CREATE TABLE `article_tag`
 ```sql
 CREATE TABLE `user`
 (
-    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `username`      VARCHAR(64)     NOT NULL COMMENT '用户名',
+    `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID，注册时自动生成十位数字账号',
+    `nickname`      VARCHAR(64)     NOT NULL COMMENT '用户昵称（展示昵称，允许重名）',
+    `email`         VARCHAR(128)    NOT NULL COMMENT '绑定邮箱（登录账号，唯一）',
     `password_hash` VARCHAR(255)    NOT NULL COMMENT 'bcrypt 哈希，禁止存明文',
     `role`          TINYINT         NOT NULL DEFAULT 0 COMMENT '0 读者 1 管理员',
     `created_at`    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_username` (`username`)
+    UNIQUE KEY `uk_email` (`email`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='用户表';
 ```
+
+> 新用户注册时由后端随机生成 10 位数字 ID（1000000000~9999999999）作为主键，登录统一使用「邮箱 + 密码 + 图形验证码」。
+> 昵称只作展示，允许重名，账号之间以 ID 区分；邮箱唯一且必填，注册时需先通过图形验证码人机校验，再发送邮箱验证码证明邮箱属于本人（2 分钟内有效）。
+> 角色为读者（role=0）登录后留在前台展示登录信息，角色为管理员（role=1）登录后直接跳转进入后台管理。
+
+# 用户个人信息表
+```sql
+CREATE TABLE `user_profile`
+(
+    `user_id`         BIGINT UNSIGNED NOT NULL COMMENT '用户ID，对应用户表主键',
+    `avatar`          VARCHAR(255)    NOT NULL DEFAULT '' COMMENT '头像地址',
+    `signature`       VARCHAR(255)    NOT NULL DEFAULT '' COMMENT '个性签名',
+    `address`         VARCHAR(128)    NOT NULL DEFAULT '' COMMENT '现居地址',
+    `github`          VARCHAR(128)    NOT NULL DEFAULT '' COMMENT 'GitHub 账号或主页',
+    `education`       TEXT COMMENT '毕业院校与求学经历',
+    `work_experience` TEXT COMMENT '工作经历与就业情况',
+    `social_accounts` TEXT COMMENT '社交账号列表(JSON)',
+    `tech_fields`     TEXT COMMENT '技术领域列表(JSON)',
+    `hobbies`         TEXT COMMENT '兴趣爱好列表(JSON)',
+    `pinned_articles` TEXT COMMENT '置顶文章ID列表(JSON)',
+    `updated_at`      DATETIME(3) DEFAULT NULL,
+    PRIMARY KEY (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT ='用户个人信息表';
+```
+
+# 文章评论表
+```sql
+CREATE TABLE `comment`
+(
+    `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `article_id`     BIGINT UNSIGNED NOT NULL COMMENT '文章ID',
+    `user_id`        BIGINT UNSIGNED NOT NULL COMMENT '评论用户ID',
+    `content`        VARCHAR(500)    NOT NULL COMMENT '评论内容',
+    `status`         TINYINT         NOT NULL DEFAULT 0 COMMENT '评论状态：0待审 1已发布 2已驳回',
+    `ai_status`      TINYINT         NOT NULL DEFAULT 0 COMMENT 'AI审阅状态：0待审阅 1已审阅 2审阅存疑 3审阅失败',
+    `ai_reason`      VARCHAR(500)    NOT NULL DEFAULT '' COMMENT 'AI审阅驳回理由或者是存疑理由或者失败原因',
+    `ai_reviewed_at` DATETIME        DEFAULT NULL COMMENT 'AI审阅完成时间',
+    `created_at`     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_article_id` (`article_id`),
+    KEY `idx_user_id` (`user_id`),
+    KEY `idx_status` (`status`),
+    KEY `idx_ai_status` (`ai_status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT ='文章评论表';
+```
+
+> AI 审核流程：查询 `status = 0 AND ai_status = 0` 的待审评论，审阅后更新 `ai_status`：
+> 通过时 `ai_status = 1` 且 `status = 1`；驳回时 `ai_status = 1` 且 `status = 2` 并写入驳回理由；
+> 存疑时 `ai_status = 2`、`status` 保持 0 并写入存疑理由；失败时 `ai_status = 3`、`status` 保持 0 并写入失败原因。
+
+# AI 评论审阅日志表
+```sql
+CREATE TABLE `ai_review_log`
+(
+    `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `comment_id`        BIGINT UNSIGNED NOT NULL COMMENT '评论ID',
+    `model`             VARCHAR(64)     NOT NULL DEFAULT '' COMMENT '审阅模型',
+    `success`           TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否成功',
+    `latency_ms`        INT             NOT NULL DEFAULT 0 COMMENT '调用耗时(毫秒)',
+    `prompt_tokens`     INT             NOT NULL DEFAULT 0 COMMENT '输入token数',
+    `completion_tokens` INT             NOT NULL DEFAULT 0 COMMENT '输出token数',
+    `error`             VARCHAR(500)    NOT NULL DEFAULT '' COMMENT '失败原因',
+    `created_at`        DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_comment_id` (`comment_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT ='AI 评论审阅日志表';
+```
+
+> AI 审阅与文章写作助手的默认配置由服务启动时自动写入 `config` 表 `ai_review` 分组（含 `ai.review_prompt`、`ai.article_complete_prompt`、`ai.article_polish_prompt`）；`DEEPSEEK_API_KEY` 只放 `server/.env`，留空时自动使用本地 Mock 审阅器。
 
 ## 测试数据
 ```sql

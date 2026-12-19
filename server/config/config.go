@@ -3,19 +3,42 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 // init 在包被导入时自动执行，把 .env 里的键值对加载到进程环境变量中。
-// 注意：.env 是按"当前工作目录"查找的，所以要在 server 目录下启动程序。
+// 默认从当前工作目录的 .env 加载；子包测试时工作目录在子目录，会向上查找最近的 .env。
 func init() {
-	err := godotenv.Load(".env")
-	if err != nil {
+	if err := loadEnv(); err != nil {
 		// 配置是启动的必要条件，加载失败直接 panic，让问题尽早暴露。
 		panic(err)
 	}
+}
+
+func loadEnv() error {
+	if err := godotenv.Load(".env"); err == nil {
+		return nil
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	for i := 0; i < 4; i++ {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+		path := filepath.Join(dir, ".env")
+		if _, statErr := os.Stat(path); statErr == nil {
+			return godotenv.Load(path)
+		}
+	}
+	return godotenv.Load(".env")
 }
 
 // GetDbConfig 从环境变量读取数据库连接配置。
@@ -77,4 +100,93 @@ type JWTConfig struct {
 	Secret string
 	// ExpireHours 令牌有效期（小时）。
 	ExpireHours int
+}
+
+// EmailConfig 是发送邮箱验证码的 SMTP 配置。
+type EmailConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+	// DevMode 为 true 时不真实发邮件，验证码写入后端日志并随接口返回，方便本地联调。
+	DevMode bool
+}
+
+// SiteConfig 是前台站点链接与文章版权展示相关的配置。
+type SiteConfig struct {
+	// FrontendURL 前台访问地址，用于生成文章链接，例如 http://localhost:5173
+	FrontendURL string
+	// ArticleLicense 文章默认版权协议名称，例如 CC BY-NC-SA 4.0
+	ArticleLicense string
+	// ArticleLicenseURL 版权协议详情链接
+	ArticleLicenseURL string
+}
+
+// GetSiteConfig 从环境变量读取站点配置，未配置时使用默认值。
+func GetSiteConfig() SiteConfig {
+	frontendURL := strings.TrimSpace(os.Getenv("FRONTEND_URL"))
+	if frontendURL == "" {
+		frontendURL = "http://localhost:5173"
+	}
+	license := strings.TrimSpace(os.Getenv("ARTICLE_LICENSE"))
+	if license == "" {
+		license = "CC BY-NC-SA 4.0"
+	}
+	licenseURL := strings.TrimSpace(os.Getenv("ARTICLE_LICENSE_URL"))
+	if licenseURL == "" {
+		licenseURL = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+	}
+	return SiteConfig{
+		FrontendURL:       frontendURL,
+		ArticleLicense:    license,
+		ArticleLicenseURL: licenseURL,
+	}
+}
+
+// AIConfig 是 AI 评论审阅的环境变量配置，API Key 只从环境变量读取，不入库。
+type AIConfig struct {
+	APIKey  string
+	BaseURL string
+	Model   string
+}
+
+// GetAIConfig 从环境变量读取 AI 配置，未配置时使用 DeepSeek 默认地址与模型。
+func GetAIConfig() AIConfig {
+	baseURL := strings.TrimSpace(os.Getenv("DEEPSEEK_BASE_URL"))
+	if baseURL == "" {
+		baseURL = "https://api.deepseek.com"
+	}
+	modelName := strings.TrimSpace(os.Getenv("DEEPSEEK_MODEL"))
+	if modelName == "" {
+		modelName = "deepseek-chat"
+	}
+	return AIConfig{
+		APIKey:  strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")),
+		BaseURL: strings.TrimRight(baseURL, "/"),
+		Model:   modelName,
+	}
+}
+
+// GetEmailConfig 从环境变量读取邮箱验证码发送配置。
+// EMAIL_DEV_MODE 未配置或为 true 时使用模拟发送；配置为 false 时按 SMTP_HOST 等配置真实发信。
+func GetEmailConfig() EmailConfig {
+	port, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SMTP_PORT")))
+	if err != nil || port <= 0 {
+		port = 465
+	}
+	dev := strings.TrimSpace(os.Getenv("EMAIL_DEV_MODE"))
+	devMode := dev == "" || !strings.EqualFold(dev, "false")
+	from := strings.TrimSpace(os.Getenv("SMTP_FROM"))
+	if from == "" {
+		from = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
+	}
+	return EmailConfig{
+		Host:     strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		Port:     port,
+		Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     from,
+		DevMode:  devMode,
+	}
 }

@@ -1,0 +1,219 @@
+package admin
+
+import (
+	"blog/dao"
+	"blog/dao/model"
+	"blog/helper"
+	"errors"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+const (
+	maxConfigNameLength  = 128
+	maxConfigGroupLength = 64
+	maxConfigValueBytes  = 65535
+)
+
+// configManagement 是后台配置管理接口的处理器集合。
+type configManagement struct{}
+
+// ConfigManagement 是导出的单例，供 router 注册路由时引用。
+var ConfigManagement configManagement
+
+func init() {
+	ConfigManagement = configManagement{}
+}
+
+// configSaveReq 是新增和修改配置共用的请求体。
+type configSaveReq struct {
+	Name      string `json:"name" binding:"required"`
+	Value     string `json:"value"`
+	GroupName string `json:"group_name"`
+}
+
+// List 查询配置列表，支持按配置名模糊搜索、按所属分组精确筛选。
+// 同时返回全部分组名，供前端分组筛选下拉框使用。
+// 请求示例：GET /admin/config/list?keyword=title&group_name=site
+func (r configManagement) List(c *gin.Context) {
+	list := make([]model.Config, 0)
+	query := dao.Db.Model(&model.Config{})
+	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" {
+		query = query.Where("name LIKE ?", "%"+keyword+"%")
+	}
+	if groupName := strings.TrimSpace(c.Query("group_name")); groupName != "" {
+		query = query.Where("group_name = ?", groupName)
+	}
+	if err := query.Order("group_name ASC, id ASC").Find(&list).Error; err != nil {
+		helper.Error(c, 1, "获取配置列表失败")
+		return
+	}
+
+	groups := make([]string, 0)
+	if err := dao.Db.Model(&model.Config{}).
+		Distinct("group_name").
+		Order("group_name ASC").
+		Pluck("group_name", &groups).Error; err != nil {
+		helper.Error(c, 1, "获取配置分组失败")
+		return
+	}
+	helper.Success(c, gin.H{"list": list, "groups": groups}, "获取配置列表成功")
+}
+
+// Create 新增一条配置。
+// 请求示例：POST /admin/config {"name":"site_title","value":"我的博客","group_name":"site"}
+func (r configManagement) Create(c *gin.Context) {
+	var req configSaveReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		helper.Error(c, 1, "配置名不能为空")
+		return
+	}
+
+	name, value, groupName, msg := normalizeConfigInput(req)
+	if msg != "" {
+		helper.Error(c, 1, msg)
+		return
+	}
+	exists, err := configNameExists(name, 0)
+	if err != nil {
+		helper.Error(c, 1, "校验配置失败，请稍后重试")
+		return
+	}
+	if exists {
+		helper.Error(c, 1, "配置名已存在")
+		return
+	}
+
+	config := model.Config{
+		Name:      name,
+		Value:     value,
+		GroupName: groupName,
+	}
+	if err := dao.Db.Create(&config).Error; err != nil {
+		helper.Error(c, 1, "新增配置失败")
+		return
+	}
+	helper.Success(c, gin.H{"id": config.ID}, "新增配置成功")
+}
+
+// Update 修改配置名字、配置值和所属分组。
+// 请求示例：PUT /admin/config/1 {"name":"site_title","value":"新标题","group_name":"site"}
+func (r configManagement) Update(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		helper.Error(c, 1, "配置 ID 不合法")
+		return
+	}
+
+	var req configSaveReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		helper.Error(c, 1, "配置名不能为空")
+		return
+	}
+	name, value, groupName, msg := normalizeConfigInput(req)
+	if msg != "" {
+		helper.Error(c, 1, msg)
+		return
+	}
+
+	var config model.Config
+	if err := dao.Db.Select("id").First(&config, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			helper.Error(c, 1, "配置不存在")
+			return
+		}
+		helper.Error(c, 1, "获取配置失败，请稍后重试")
+		return
+	}
+
+	exists, err := configNameExists(name, id)
+	if err != nil {
+		helper.Error(c, 1, "校验配置失败，请稍后重试")
+		return
+	}
+	if exists {
+		helper.Error(c, 1, "配置名已存在")
+		return
+	}
+
+	if err := dao.Db.Model(&model.Config{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"name":       name,
+			"value":      value,
+			"group_name": groupName,
+		}).Error; err != nil {
+		helper.Error(c, 1, "修改配置失败")
+		return
+	}
+	helper.Success(c, gin.H{"id": id}, "修改配置成功")
+}
+
+// Delete 删除一条配置。
+// 请求示例：DELETE /admin/config/1
+func (r configManagement) Delete(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		helper.Error(c, 1, "配置 ID 不合法")
+		return
+	}
+
+	var config model.Config
+	if err := dao.Db.Select("id").First(&config, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			helper.Error(c, 1, "配置不存在")
+			return
+		}
+		helper.Error(c, 1, "获取配置失败，请稍后重试")
+		return
+	}
+
+	if err := dao.Db.Where("id = ?", id).Delete(&model.Config{}).Error; err != nil {
+		helper.Error(c, 1, "删除配置失败")
+		return
+	}
+	helper.Success(c, nil, "删除配置成功")
+}
+
+// normalizeConfigInput 校验并规范化配置名、配置值和所属分组。
+// 配置值保留原始内容不做裁剪，避免破坏 JSON、多行文本等格式。
+func normalizeConfigInput(req configSaveReq) (string, string, string, string) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return "", "", "", "配置名不能为空"
+	}
+	if utf8.RuneCountInString(name) > maxConfigNameLength {
+		return "", "", "", "配置名不能超过 128 个字符"
+	}
+	if strings.TrimSpace(req.Value) == "" {
+		return "", "", "", "配置值不能为空"
+	}
+	if len(req.Value) > maxConfigValueBytes {
+		return "", "", "", "配置值过长"
+	}
+	groupName := strings.TrimSpace(req.GroupName)
+	if groupName == "" {
+		return "", "", "", "所属分组不能为空"
+	}
+	if utf8.RuneCountInString(groupName) > maxConfigGroupLength {
+		return "", "", "", "所属分组不能超过 64 个字符"
+	}
+	return name, req.Value, groupName, ""
+}
+
+// configNameExists 判断配置名是否已被占用（excludeID 用于修改时排除自己）。
+func configNameExists(name string, excludeID int64) (bool, error) {
+	var count int64
+	query := dao.Db.Model(&model.Config{}).Where("name = ?", name)
+	if excludeID > 0 {
+		query = query.Where("id <> ?", excludeID)
+	}
+	if err := query.Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}

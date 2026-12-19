@@ -9,7 +9,7 @@ const TableNameTag = "tag"
 // Tag 标签表
 type Tag struct {
 	ID   int64  `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"` // 主键ID
-	Name string `gorm:"column:name;not null;comment:标签名字" json:"name"`                  // 标签名字
+	Name string `gorm:"column:name;not null;comment:标签名字" json:"name"`                 // 标签名字
 }
 
 // TableName Tag's table name
