@@ -8,6 +8,7 @@ import (
 	"blog/worker"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ func (r commentManagement) Index(c *gin.Context) {
 
 	var req Req
 	if err := c.ShouldBindQuery(&req); err != nil {
-		helper.Error(c, 1, err.Error())
+		helper.Error(c, 1, "查询参数格式不正确")
 		return
 	}
 	if req.Page <= 0 {
@@ -105,7 +106,8 @@ func (r commentManagement) Index(c *gin.Context) {
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("统计后台评论总数失败: %v", err)
+		helper.Error(c, 1, "获取评论列表失败，请稍后重试")
 		return
 	}
 
@@ -118,7 +120,8 @@ func (r commentManagement) Index(c *gin.Context) {
 		Limit(req.PageSize).
 		Offset(offset).
 		Scan(&list).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询后台评论列表失败: %v", err)
+		helper.Error(c, 1, "获取评论列表失败，请稍后重试")
 		return
 	}
 
@@ -351,16 +354,28 @@ func (r commentManagement) Batch(c *gin.Context) {
 	action := strings.ToLower(strings.TrimSpace(req.Action))
 	switch action {
 	case "delete":
-		result := dao.Db.Where("id IN ?", ids).Delete(&model.Comment{})
-		if result.Error != nil {
-			helper.Error(c, 1, "批量删除评论失败")
+		var affected int64
+		err := dao.Db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("comment_id IN ?", ids).Delete(&model.AIReviewLog{}).Error; err != nil {
+				return err
+			}
+			result := tx.Where("id IN ?", ids).Delete(&model.Comment{})
+			if result.Error != nil {
+				return result.Error
+			}
+			affected = result.RowsAffected
+			return nil
+		})
+		if err != nil {
+			log.Printf("批量删除评论失败 ids=%v: %v", ids, err)
+			helper.Error(c, 1, "批量删除评论失败，请稍后重试")
 			return
 		}
-		if result.RowsAffected == 0 {
+		if affected == 0 {
 			helper.Error(c, 1, "评论不存在")
 			return
 		}
-		helper.Success(c, gin.H{"count": result.RowsAffected}, fmt.Sprintf("已删除 %d 条评论", result.RowsAffected))
+		helper.Success(c, gin.H{"count": affected}, fmt.Sprintf("已删除 %d 条评论", affected))
 	case "approve", "reject":
 		customReason := ""
 		if req.Reason != nil {
@@ -533,12 +548,24 @@ func (r commentManagement) Delete(c *gin.Context) {
 		return
 	}
 
-	result := dao.Db.Where("id = ?", id).Delete(&model.Comment{})
-	if result.Error != nil {
-		helper.Error(c, 1, "删除评论失败："+result.Error.Error())
+	var deleted int64
+	err = dao.Db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("comment_id = ?", id).Delete(&model.AIReviewLog{}).Error; err != nil {
+			return err
+		}
+		result := tx.Where("id = ?", id).Delete(&model.Comment{})
+		if result.Error != nil {
+			return result.Error
+		}
+		deleted = result.RowsAffected
+		return nil
+	})
+	if err != nil {
+		log.Printf("删除评论失败 comment_id=%d: %v", id, err)
+		helper.Error(c, 1, "删除评论失败，请稍后重试")
 		return
 	}
-	if result.RowsAffected == 0 {
+	if deleted == 0 {
 		helper.Error(c, 1, "评论不存在")
 		return
 	}

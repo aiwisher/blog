@@ -1,7 +1,8 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { fetchCaptcha, register, sendEmailCode } from "../../api/auth";
+import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_COOLDOWN = 60;
@@ -23,6 +24,8 @@ const countdown = ref(0);
 const codeTip = ref("");
 const password = ref("");
 const confirmPassword = ref("");
+const ageConfirmed = ref(false);
+const agreed = ref(false);
 const submitting = ref(false);
 const error = ref("");
 const registered = ref(null);
@@ -144,6 +147,14 @@ async function onSubmit() {
     error.value = "两次输入的密码不一致";
     return;
   }
+  if (!ageConfirmed.value) {
+    error.value = "请确认年龄信息；未满 14 周岁需取得监护人同意";
+    return;
+  }
+  if (!agreed.value) {
+    error.value = "请先阅读并同意用户协议、隐私政策和社区公约";
+    return;
+  }
 
   submitting.value = true;
   error.value = "";
@@ -169,8 +180,11 @@ function goLogin() {
   router.push({ name: "login", query });
 }
 
+watchEffect(() => {
+  document.title = pageTitle("注册");
+});
+
 onMounted(() => {
-  document.title = "注册 - 我的博客";
   loadCaptcha();
 });
 
@@ -186,7 +200,7 @@ onBeforeUnmount(() => {
     <div v-if="registered" class="login-card register-success">
       <div class="login-brand">
         <span class="brand-mark">G</span>
-        <span class="brand-name">我的博客</span>
+        <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>注册成功</h2>
       <p class="login-sub">请牢记你的账号 ID，后续使用邮箱 + 密码登录</p>
@@ -205,7 +219,7 @@ onBeforeUnmount(() => {
     <form v-else class="login-card" @submit.prevent="onSubmit">
       <div class="login-brand">
         <span class="brand-mark">G</span>
-        <span class="brand-name">我的博客</span>
+        <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>注册</h2>
       <p class="login-sub">使用邮箱注册，注册后系统会自动生成十位数字账号 ID</p>
@@ -316,6 +330,31 @@ onBeforeUnmount(() => {
           autocomplete="new-password"
         />
       </label>
+
+      <div class="agree-box">
+        <label class="check-row">
+          <input v-model="ageConfirmed" type="checkbox" />
+          <span>我已年满 14 周岁；如未满 14 周岁，已取得父母或其他监护人同意</span>
+        </label>
+        <label class="check-row">
+          <input v-model="agreed" type="checkbox" />
+          <span>
+            我已阅读并同意
+            <RouterLink to="/legal/user-agreement" target="_blank">
+              《用户协议》
+            </RouterLink>
+            <RouterLink to="/legal/privacy-policy" target="_blank">
+              《隐私政策》
+            </RouterLink>
+            <RouterLink to="/legal/community-convention" target="_blank">
+              《社区公约》
+            </RouterLink>
+          </span>
+        </label>
+        <p class="field-hint">
+          聊天室等互动功能面向完成注册的用户开放，请勿在聊天中透露个人隐私信息。
+        </p>
+      </div>
 
       <p v-if="error" class="login-error">{{ error }}</p>
 

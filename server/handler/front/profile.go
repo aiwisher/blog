@@ -28,7 +28,6 @@ type ProfileStats struct {
 type ProfileResp struct {
 	UserID         int64                  `json:"user_id"`
 	Nickname       string                 `json:"nickname"`
-	Email          string                 `json:"email"`
 	Avatar         string                 `json:"avatar"`
 	Signature      string                 `json:"signature"`
 	Address        string                 `json:"address"`
@@ -72,7 +71,7 @@ func (r profileManagement) GetProfile(c *gin.Context) {
 	}
 
 	var user model.User
-	err := dao.Db.Select("id, nickname, email").
+	err := dao.Db.Select("id, nickname").
 		Where("role = ?", 1).
 		Order("id asc").
 		First(&user).Error
@@ -96,7 +95,6 @@ func (r profileManagement) GetProfile(c *gin.Context) {
 
 	resp.UserID = user.ID
 	resp.Nickname = user.Nickname
-	resp.Email = user.Email
 	resp.Avatar = profile.Avatar
 	resp.Signature = profile.Signature
 	resp.Address = profile.Address

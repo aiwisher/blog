@@ -24,6 +24,12 @@ func RegisterAdmin(r *gin.Engine) {
 	r.POST("/register", admin.RegisterManagement.Register)
 	// 获取图形验证码：GET /captcha
 	r.GET("/captcha", admin.CaptchaManagement.GetCaptcha)
+	// 找回密码：发送重置密码邮箱验证码、校验验证码并重置密码
+	r.POST("/send_reset_password_code", admin.EmailManagement.SendResetPasswordCode)
+	r.POST("/reset_password", admin.LoginManagement.ResetPassword)
+	// 用一次性票据兑换管理员登录态（前台跳转到后台时使用，避免 JWT 出现在 URL 中）：
+	// POST /admin/handoff/exchange {"ticket":"..."}
+	r.POST("/admin/handoff/exchange", admin.LoginManagement.ExchangeHandoffTicket)
 
 	// ===== 后台管理（需要登录且为管理员） =====
 	adminGroup := r.Group("/admin")
@@ -72,4 +78,6 @@ func RegisterAdmin(r *gin.Engine) {
 	adminGroup.PUT("/profile", admin.ProfileManagement.UpdateProfile)
 	adminGroup.POST("/profile/avatar", admin.ProfileManagement.UploadAvatar)
 	adminGroup.GET("/profile/articles", admin.ProfileManagement.GetMyArticles)
+	// 为当前管理员签发一次性后台登录票据：POST /admin/handoff/ticket
+	adminGroup.POST("/handoff/ticket", admin.LoginManagement.CreateHandoffTicket)
 }

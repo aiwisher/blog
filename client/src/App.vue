@@ -7,6 +7,8 @@ import {
   fetchSiteProfile,
   fetchTags,
 } from "./api/article";
+import { logoutChat } from "./api/chat";
+import { loadSiteConfig, siteConfig } from "./utils/siteConfig";
 
 const route = useRoute();
 const router = useRouter();
@@ -55,23 +57,27 @@ async function loadMyProfile() {
   }
 }
 
-// 登录/退出后路由会变化，这里同步头部展示的用户信息与个人资料。
-watch(
-  () => route.fullPath,
-  () => {
-    const next = readUser();
-    const changed = (next?.nickname || "") !== (user.value?.nickname || "");
-    user.value = next;
-    loadMyProfile();
-    if (changed) {
-      loadAccount();
-    }
+// 登录/退出/令牌失效后同步头部展示的用户信息与个人资料。
+function syncAuthState() {
+  const next = readUser();
+  const changed = (next?.nickname || "") !== (user.value?.nickname || "");
+  user.value = next;
+  loadMyProfile();
+  if (changed) {
+    loadAccount();
   }
-);
+}
 
-function logout() {
+watch(() => route.fullPath, syncAuthState);
+
+async function logout() {
+  // 通知聊天室递增 token_version 使旧令牌失效（失败不阻塞本地退出）。
+  await logoutChat();
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+  // 清理聊天室保存在本地的屏蔽名单与一键防护开关，避免共用设备残留。
+  localStorage.removeItem("chat_blocked_users");
+  localStorage.removeItem("chat_shield");
   user.value = null;
   myProfile.value = null;
   account.profile = null;
@@ -172,15 +178,18 @@ function onDocumentClick(event) {
 }
 
 onMounted(() => {
+  loadSiteConfig();
   loadSiteData();
   loadAccount();
   loadMyProfile();
   window.addEventListener("my-profile-updated", loadMyProfile);
+  window.addEventListener("auth-changed", syncAuthState);
   document.addEventListener("click", onDocumentClick);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("my-profile-updated", loadMyProfile);
+  window.removeEventListener("auth-changed", syncAuthState);
   document.removeEventListener("click", onDocumentClick);
 });
 </script>
@@ -190,7 +199,7 @@ onBeforeUnmount(() => {
     <div class="container header-inner">
       <RouterLink class="brand" to="/">
         <span class="brand-mark">G</span>
-        <span class="brand-name">我的博客</span>
+        <span class="brand-name">{{ siteConfig.title }}</span>
       </RouterLink>
 
       <form class="header-search" role="search" @submit.prevent="submitSearch">
@@ -291,6 +300,16 @@ onBeforeUnmount(() => {
           </svg>
           <span class="nav-text">排行榜</span>
         </RouterLink>
+
+        <RouterLink class="nav-link" to="/chat" aria-label="聊天室">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 5.8A2.3 2.3 0 0 1 6.3 3.5h11.4A2.3 2.3 0 0 1 20 5.8v7.9a2.3 2.3 0 0 1-2.3 2.3H10l-4.6 4.1v-4.1h-.1A1.3 1.3 0 0 1 4 14.7Z"
+            />
+            <path d="M8.5 9.2h7M8.5 12.2h4.5" />
+          </svg>
+          <span class="nav-text">聊天室</span>
+        </RouterLink>
       </nav>
 
       <div class="header-user">
@@ -338,8 +357,16 @@ onBeforeUnmount(() => {
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>© 2026 我的博客 · 分享代码学习经验</span>
-      <span class="footer-dim">Vue · Gin · GORM</span>
+      <span>© 2026 {{ siteConfig.title }} · {{ siteConfig.subtitle }}</span>
+      <nav class="footer-links" aria-label="协议与规则">
+        <RouterLink to="/legal/user-agreement">用户协议</RouterLink>
+        <RouterLink to="/legal/privacy-policy">隐私政策</RouterLink>
+        <RouterLink to="/legal/community-convention">社区公约</RouterLink>
+        <RouterLink to="/legal/minor-protection">未成年人保护</RouterLink>
+      </nav>
+      <span class="footer-dim">
+        举报与投诉：{{ siteConfig.report_email || "report@example.com" }} · Vue · Gin · GORM
+      </span>
     </div>
   </footer>
 </template>

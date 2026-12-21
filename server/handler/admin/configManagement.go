@@ -87,6 +87,10 @@ func (r configManagement) Create(c *gin.Context) {
 		helper.Error(c, 1, "配置名已存在")
 		return
 	}
+	if isBuiltinConfigName(name) {
+		helper.Error(c, 1, "ai. 与 site. 前缀为系统内置配置，请修改已有内置配置的值")
+		return
+	}
 
 	config := model.Config{
 		Name:      name,
@@ -121,13 +125,23 @@ func (r configManagement) Update(c *gin.Context) {
 	}
 
 	var config model.Config
-	if err := dao.Db.Select("id").First(&config, id).Error; err != nil {
+	if err := dao.Db.Select("id, name, group_name").First(&config, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			helper.Error(c, 1, "配置不存在")
 			return
 		}
 		helper.Error(c, 1, "获取配置失败，请稍后重试")
 		return
+	}
+	if isBuiltinConfigName(config.Name) {
+		if name != config.Name {
+			helper.Error(c, 1, "系统内置配置不允许修改配置名")
+			return
+		}
+		if groupName != config.GroupName {
+			helper.Error(c, 1, "系统内置配置不允许修改所属分组")
+			return
+		}
 	}
 
 	exists, err := configNameExists(name, id)
@@ -163,12 +177,16 @@ func (r configManagement) Delete(c *gin.Context) {
 	}
 
 	var config model.Config
-	if err := dao.Db.Select("id").First(&config, id).Error; err != nil {
+	if err := dao.Db.Select("id, name").First(&config, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			helper.Error(c, 1, "配置不存在")
 			return
 		}
 		helper.Error(c, 1, "获取配置失败，请稍后重试")
+		return
+	}
+	if isBuiltinConfigName(config.Name) {
+		helper.Error(c, 1, "系统内置配置不允许删除，可在配置管理中修改其值")
 		return
 	}
 
@@ -203,6 +221,11 @@ func normalizeConfigInput(req configSaveReq) (string, string, string, string) {
 		return "", "", "", "所属分组不能超过 64 个字符"
 	}
 	return name, req.Value, groupName, ""
+}
+
+// isBuiltinConfigName 判断是否为系统内置配置（AI 审阅与站点配置），内置配置只允许修改值，不允许改名或删除。
+func isBuiltinConfigName(name string) bool {
+	return strings.HasPrefix(name, "ai.") || strings.HasPrefix(name, "site.")
 }
 
 // configNameExists 判断配置名是否已被占用（excludeID 用于修改时排除自己）。

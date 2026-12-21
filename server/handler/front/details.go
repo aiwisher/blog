@@ -8,13 +8,47 @@ import (
 	"blog/helper"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
+
+const viewCountDedupeWindow = 30 * time.Minute
+
+// viewCountDedupe 在内存中记录最近统计过浏览量的文章+访客组合，
+// 同一访客在窗口期内重复刷新不会重复累加浏览量。
+type viewCountDedupe struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (d *viewCountDedupe) shouldCount(key string, now time.Time) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.seen == nil {
+		d.seen = make(map[string]time.Time)
+	}
+	if len(d.seen) > 20000 {
+		for k, expiresAt := range d.seen {
+			if !now.Before(expiresAt) {
+				delete(d.seen, k)
+			}
+		}
+	}
+	if expiresAt, ok := d.seen[key]; ok && now.Before(expiresAt) {
+		return false
+	}
+	d.seen[key] = now.Add(viewCountDedupeWindow)
+	return true
+}
+
+var articleViewDedupe = &viewCountDedupe{seen: make(map[string]time.Time)}
 
 // GeDetailsReq 是文章详情接口的查询参数。
 type GeDetailsReq struct {
@@ -46,19 +80,25 @@ func GetDetails(c *gin.Context) {
 	req := GeDetailsReq{}
 	// 绑定 URL 查询参数。
 	if err := c.ShouldBindQuery(&req); err != nil {
-		helper.Error(c, 1, err.Error())
+		helper.Error(c, 1, "查询参数格式不正确")
 		return
 	}
 
-	// 先把浏览次数原子地 +1：把累加交给数据库执行 view_count = view_count + 1，
-	// 这样并发访问时不会出现"读出来再写回"导致的计数丢失。
-	// 注意：自增表达式必须用 gorm.Expr 表示，不能把 "view_count += ?" 当作列名传给 Update。
-	// 条件里限定只对已发布文章生效，避免草稿被访问时也累加浏览量。
-	if err := dao.Db.Table(model.TableNameArticle).
-		Where("id = ? AND status = ?", req.ArticleId, model.ArticleStatusPublished).
-		UpdateColumn("view_count", gorm.Expr("view_count + ?", 1)).Error; err != nil {
-		helper.Error(c, 1, err.Error())
-		return
+	// 同一用户（或未登录时的同一 IP）在 30 分钟内多次访问只计一次浏览量，
+	// 避免刷新页面刷高排行榜数据。累加仍交给数据库原子执行，避免并发计数丢失。
+	viewerKey := "ip:" + c.ClientIP()
+	if info, ok := auth.Get(c); ok {
+		viewerKey = "u:" + strconv.FormatInt(info.UID, 10)
+	}
+	dedupeKey := strconv.Itoa(req.ArticleId) + "|" + viewerKey
+	if articleViewDedupe.shouldCount(dedupeKey, time.Now()) {
+		if err := dao.Db.Table(model.TableNameArticle).
+			Where("id = ? AND status = ?", req.ArticleId, model.ArticleStatusPublished).
+			UpdateColumn("view_count", gorm.Expr("view_count + ?", 1)).Error; err != nil {
+			log.Printf("增加文章浏览量失败 article_id=%d: %v", req.ArticleId, err)
+			helper.Error(c, 1, "获取文章失败，请稍后重试")
+			return
+		}
 	}
 
 	// 再读取文章，这样返回给前端的 view_count 已经包含本次访问。
@@ -71,7 +111,8 @@ func GetDetails(c *gin.Context) {
 			helper.Error(c, 1, "文章不存在")
 			return
 		}
-		helper.Error(c, 1, tx.Error.Error())
+		log.Printf("查询文章详情失败 article_id=%d: %v", req.ArticleId, tx.Error)
+		helper.Error(c, 1, "获取文章失败，请稍后重试")
 		return
 	}
 
@@ -83,7 +124,8 @@ func GetDetails(c *gin.Context) {
 		Joins("JOIN article_tag ON article_tag.tag_id = tag.id").
 		Where("article_tag.article_id = ?", a.ID).
 		Find(&tags).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询文章标签失败 article_id=%d: %v", a.ID, err)
+		helper.Error(c, 1, "获取文章失败，请稍后重试")
 		return
 	}
 

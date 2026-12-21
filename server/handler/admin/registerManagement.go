@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"blog/chat"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
@@ -50,6 +51,10 @@ type RegisterResp struct {
 // 昵称只作为展示使用，允许重名；账号之间靠系统生成的 ID 区分，登录统一使用邮箱。
 // 请求示例：POST /register {"nickname":"小明","password":"123456","email":"a@b.com","email_code":"123456"}
 func (r registerManagement) Register(c *gin.Context) {
+	if !chat.AllowRegister(c.ClientIP()) {
+		helper.Error(c, 1, "操作过于频繁，请稍后再试")
+		return
+	}
 	var req RegisterReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		helper.Error(c, 1, "昵称、密码、邮箱和邮箱验证码不能为空")
@@ -91,7 +96,8 @@ func (r registerManagement) Register(c *gin.Context) {
 		return
 	}
 	if bound > 0 {
-		helper.Error(c, 1, "该邮箱已被绑定")
+		// 与验证码校验失败保持同样的提示，避免通过注册接口判断邮箱是否已注册。
+		helper.Error(c, 1, "验证码错误")
 		return
 	}
 	if msg := verifyEmailCode(email, emailCode); msg != "" {
@@ -139,6 +145,8 @@ func (r registerManagement) Register(c *gin.Context) {
 		helper.Error(c, 1, "注册失败，请稍后重试")
 		return
 	}
+	uid := user.ID
+	chat.RecordAudit(uid, "register", "user", &uid, map[string]any{"nickname": user.Nickname}, c.ClientIP())
 
 	helper.Success(c, RegisterResp{
 		ID:       user.ID,

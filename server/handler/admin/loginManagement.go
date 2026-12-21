@@ -1,11 +1,13 @@
 package admin
 
 import (
+	"blog/chat"
 	"blog/config"
 	"blog/dao"
 	"blog/dao/auth"
 	"blog/dao/model"
 	"blog/helper"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -85,6 +87,11 @@ func (r loginManagement) Login(c *gin.Context) {
 		helper.Error(c, 1, "请输入正确的邮箱或账号")
 		return
 	}
+	clientIP := c.ClientIP()
+	if !chat.LoginAttemptAllowed(clientIP, account) {
+		helper.Error(c, 1, "登录失败次数过多，请稍后再试")
+		return
+	}
 	captchaCode := strings.TrimSpace(req.CaptchaCode)
 	if msg := verifyCaptcha(strings.TrimSpace(req.CaptchaID), captchaCode); msg != "" {
 		helper.Error(c, 1, msg)
@@ -102,15 +109,35 @@ func (r loginManagement) Login(c *gin.Context) {
 	// 账号不存在和密码错误必须返回同一条提示，避免攻击者批量枚举账号。
 	// bcrypt.CompareHashAndPassword 返回 nil 才表示密码匹配。
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
+		chat.MarkLoginFailure(clientIP, account)
 		helper.Error(c, 1, "邮箱、账号或密码错误")
+		return
+	}
+	chat.ClearLoginFailures(clientIP, account)
+
+	currentVer := chat.GetTokenVersion(u.ID)
+	if status, msg := chat.CheckAuthState(u.ID, currentVer); status != 0 {
+		if status == http.StatusForbidden {
+			chat.RecordAudit(u.ID, "login_blocked", "user", &u.ID, map[string]any{"reason": msg}, clientIP)
+			helper.Error(c, http.StatusForbidden, msg)
+			return
+		}
+		if status == http.StatusUnauthorized {
+			helper.Error(c, http.StatusUnauthorized, msg)
+			return
+		}
+		helper.Error(c, 1, msg)
 		return
 	}
 
 	jc := config.GetJWTConfig()
 	now := time.Now()
 	claims := auth.Claims{
-		UID:       u.ID,
-		Role:      u.Role,
+		LoginInfo: auth.LoginInfo{
+			UID:  u.ID,
+			Role: u.Role,
+		},
+		Ver:       currentVer,
 		ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(jc.ExpireHours) * time.Hour)),
 		IssuedAt:  jwt.NewNumericDate(now),
 	}
@@ -120,6 +147,9 @@ func (r loginManagement) Login(c *gin.Context) {
 		return
 	}
 
+	uid := u.ID
+	chat.RecordAudit(uid, "login", "user", &uid, map[string]any{"account": maskAccount(account)}, clientIP)
+
 	helper.Success(c, LoginResp{
 		ID:       u.ID,
 		Token:    signedToken,
@@ -127,4 +157,16 @@ func (r loginManagement) Login(c *gin.Context) {
 		Email:    u.Email,
 		Role:     u.Role,
 	}, "登录成功")
+}
+
+// maskAccount 对登录账号做脱敏后再写入审计日志，避免日志里保存完整邮箱/账号。
+func maskAccount(account string) string {
+	if idx := strings.Index(account, "@"); idx > 0 {
+		return account[:1] + "***" + account[idx:]
+	}
+	runes := []rune(account)
+	if len(runes) <= 2 {
+		return "***"
+	}
+	return "**" + string(runes[len(runes)-2:])
 }

@@ -21,6 +21,12 @@ export default defineConfig(({ mode }) => {
           target: apiTarget,
           changeOrigin: true,
         },
+        // 聊天室 WebSocket 与后端同源暴露在 /ws
+        "/ws": {
+          target: apiTarget,
+          changeOrigin: true,
+          ws: true,
+        },
       },
     },
   };

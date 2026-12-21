@@ -16,6 +16,8 @@ import (
 	"blog/helper"    // helper.Success / helper.Error：项目统一的响应格式
 	"context"
 	"errors"  // errors.New 造错误、errors.Is 判断错误链里有没有某个哨兵错误
+	"log"     // 记录数据库等内部错误，避免把底层错误原文返回给前端
+	"regexp"
 	"strconv" // strconv.ParseInt：把 URL 里的字符串 id 转成 int64
 	"strings" // strings.TrimSpace：去掉首尾空白字符
 	"time"    // 文章 AI 写作超时控制
@@ -71,7 +73,7 @@ func (r articleManagement) Index(c *gin.Context) {
 	// ShouldBindQuery 只读取 URL 上的查询参数（不会读 JSON body）。
 	// 绑定失败通常意味着参数类型不对，例如 page=abc。
 	if err := c.ShouldBindQuery(&req); err != nil {
-		helper.Error(c, 1, err.Error())
+		helper.Error(c, 1, "查询参数格式不正确")
 		return
 	}
 
@@ -120,7 +122,8 @@ func (r articleManagement) Index(c *gin.Context) {
 	// Count 会在独立的新会话里执行 SELECT count(*)，不会影响后面 query 的分页参数。
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("统计后台文章总数失败: %v", err)
+		helper.Error(c, 1, "获取文章列表失败，请稍后重试")
 		return
 	}
 
@@ -134,7 +137,8 @@ func (r articleManagement) Index(c *gin.Context) {
 	// Limit + Offset + Order 生成当前页 SQL：ORDER BY id DESC LIMIT ? OFFSET ?。
 	// 按 id 倒序等价于“新文章在前”，也保证了分页顺序稳定。
 	if err := query.Limit(req.PageSize).Offset(offset).Order("id desc").Find(&list).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询后台文章列表失败: %v", err)
+		helper.Error(c, 1, "获取文章列表失败，请稍后重试")
 		return
 	}
 
@@ -201,8 +205,9 @@ func (r articleManagement) AIAssist(c *gin.Context) {
 		helper.Error(c, 1, "请先输入需要润色的正文内容")
 		return
 	}
-	if utf8.RuneCountInString(req.Content) > 30000 {
-		helper.Error(c, 1, "正文过长，暂不支持 AI 处理")
+	const maxArticleAIContentRunes = 6000
+	if utf8.RuneCountInString(req.Content) > maxArticleAIContentRunes {
+		helper.Error(c, 1, "正文过长，AI 写作助手暂支持 6000 字以内")
 		return
 	}
 	if utf8.RuneCountInString(prompt) > 4000 {
@@ -275,6 +280,44 @@ func validateArticleReq(req *articleUpsertReq, status int8) error {
 	}
 	if req.Title == "" && strings.TrimSpace(req.Content) == "" {
 		return errors.New("草稿至少需要填写标题或正文")
+	}
+	return nil
+}
+
+// validateArticleRefs 校验文章引用的分类和标签真实存在，避免写入无效关联。
+func validateArticleRefs(req articleUpsertReq) error {
+	if req.CategoryID > 0 {
+		var count int64
+		if err := dao.Db.Model(&model.Category{}).Where("id = ?", req.CategoryID).Count(&count).Error; err != nil {
+			log.Printf("校验文章分类失败 category_id=%d: %v", req.CategoryID, err)
+			return errors.New("校验分类失败，请稍后重试")
+		}
+		if count == 0 {
+			return errors.New("分类不存在")
+		}
+	}
+
+	seen := make(map[int64]struct{}, len(req.TagIDs))
+	ids := make([]int64, 0, len(req.TagIDs))
+	for _, tagID := range req.TagIDs {
+		if tagID <= 0 {
+			continue
+		}
+		if _, ok := seen[tagID]; ok {
+			continue
+		}
+		seen[tagID] = struct{}{}
+		ids = append(ids, tagID)
+	}
+	if len(ids) > 0 {
+		var count int64
+		if err := dao.Db.Model(&model.Tag{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+			log.Printf("校验文章标签失败 tags=%v: %v", ids, err)
+			return errors.New("校验标签失败，请稍后重试")
+		}
+		if int(count) != len(ids) {
+			return errors.New("包含不存在的标签，请刷新后重试")
+		}
 	}
 	return nil
 }
@@ -379,6 +422,10 @@ func (r articleManagement) Create(c *gin.Context) {
 		helper.Error(c, 1, err.Error())
 		return
 	}
+	if err := validateArticleRefs(req); err != nil {
+		helper.Error(c, 1, err.Error())
+		return
+	}
 
 	// 注意：这里只对 Title 回写 trim 后的值；
 	// Content 只用来判空，保存时仍使用原始字符串，保留正文的排版和首尾格式。
@@ -417,7 +464,8 @@ func (r articleManagement) Create(c *gin.Context) {
 		return replaceArticleTags(tx, article.ID, req.TagIDs)
 	})
 	if err != nil {
-		helper.Error(c, 1, "新增文章失败："+err.Error())
+		log.Printf("新增文章失败: %v", err)
+		helper.Error(c, 1, "新增文章失败，请稍后重试")
 		return
 	}
 
@@ -448,7 +496,8 @@ func (r articleManagement) Edit(c *gin.Context) {
 			helper.Error(c, 1, "文章不存在")
 			return
 		}
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询后台文章失败 article_id=%d: %v", id, err)
+		helper.Error(c, 1, "获取文章失败，请稍后重试")
 		return
 	}
 
@@ -460,7 +509,8 @@ func (r articleManagement) Edit(c *gin.Context) {
 	if err := dao.Db.Model(&model.ArticleTag{}).
 		Where("article_id = ?", id).
 		Pluck("tag_id", &tagIDs).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询文章标签失败 article_id=%d: %v", id, err)
+		helper.Error(c, 1, "获取文章失败，请稍后重试")
 		return
 	}
 
@@ -506,16 +556,22 @@ func (r articleManagement) Update(c *gin.Context) {
 		helper.Error(c, 1, err.Error())
 		return
 	}
+	if err := validateArticleRefs(req); err != nil {
+		helper.Error(c, 1, err.Error())
+		return
+	}
 
+	var oldContent string
 	err = dao.Db.Transaction(func(tx *gorm.DB) error {
 		// 先确认文章存在，再更新。
 		// 为什么不靠 Updates 的 RowsAffected 判断？
 		// 因为 MySQL 在“新值和旧值完全相同”时 RowsAffected 也是 0，
 		// 它无法区分“记录不存在”和“值没变化”，会误报“文章不存在”。
 		var article model.Article
-		if err := tx.Select("id").First(&article, id).Error; err != nil {
+		if err := tx.Select("id, content").First(&article, id).Error; err != nil {
 			return err
 		}
+		oldContent = article.Content
 
 		// 用 map 更新有三个好处：
 		//   1. 白名单：只有列出的字段会被写，客户端无法篡改 author/view_count；
@@ -539,11 +595,51 @@ func (r articleManagement) Update(c *gin.Context) {
 			helper.Error(c, 1, "文章不存在")
 			return
 		}
-		helper.Error(c, 1, "修改文章失败："+err.Error())
+		log.Printf("修改文章失败 article_id=%d: %v", id, err)
+		helper.Error(c, 1, "修改文章失败，请稍后重试")
 		return
 	}
 
+	// 清理本次编辑中已从正文移除的文章图片文件（仍被其他文章引用时保留）。
+	oldURLs := extractArticleImageURLs(oldContent)
+	newURLs := extractArticleImageURLs(req.Content)
+	removed := make(map[string]struct{})
+	for url := range oldURLs {
+		if _, ok := newURLs[url]; !ok {
+			removed[url] = struct{}{}
+		}
+	}
+	if len(removed) > 0 {
+		cleanupArticleImages(removed, id)
+	}
+
 	helper.Success(c, gin.H{"id": id}, "修改文章成功")
+}
+
+var articleImageURLPattern = regexp.MustCompile(`/uploads/articles/[A-Za-z0-9._-]+`)
+
+func extractArticleImageURLs(content string) map[string]struct{} {
+	urls := make(map[string]struct{})
+	for _, match := range articleImageURLPattern.FindAllString(content, -1) {
+		urls[match] = struct{}{}
+	}
+	return urls
+}
+
+// cleanupArticleImages 删除不再被任何文章引用的文章图片文件。
+func cleanupArticleImages(urls map[string]struct{}, excludingArticleID int64) {
+	for url := range urls {
+		var count int64
+		if err := dao.Db.Model(&model.Article{}).
+			Where("id <> ? AND INSTR(content, ?) > 0", excludingArticleID, url).
+			Count(&count).Error; err != nil {
+			log.Printf("检查文章图片引用失败 url=%s: %v", url, err)
+			continue
+		}
+		if count == 0 {
+			helper.RemoveUploadFile(url)
+		}
+	}
 }
 
 // Delete 删除一篇文章及其标签关联、评论。
@@ -560,12 +656,31 @@ func (r articleManagement) Delete(c *gin.Context) {
 		return
 	}
 
+	var deletedContent string
 	err = dao.Db.Transaction(func(tx *gorm.DB) error {
-		// 先删子表（标签关系表和评论表）。即使文章不存在，这一步也不会报错。
+		var article model.Article
+		if err := tx.Select("id, content").First(&article, id).Error; err != nil {
+			return err
+		}
+		deletedContent = article.Content
+
+		// 先删子表（标签关系、评论审阅日志、评论、点赞记录）。
 		if err := tx.Where("article_id = ?", id).Delete(&model.ArticleTag{}).Error; err != nil {
 			return err
 		}
+		var commentIDs []int64
+		if err := tx.Model(&model.Comment{}).Where("article_id = ?", id).Pluck("id", &commentIDs).Error; err != nil {
+			return err
+		}
+		if len(commentIDs) > 0 {
+			if err := tx.Where("comment_id IN ?", commentIDs).Delete(&model.AIReviewLog{}).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Where("article_id = ?", id).Delete(&model.Comment{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("article_id = ?", id).Delete(&model.ArticleLike{}).Error; err != nil {
 			return err
 		}
 
@@ -588,8 +703,13 @@ func (r articleManagement) Delete(c *gin.Context) {
 			helper.Error(c, 1, "文章不存在")
 			return
 		}
-		helper.Error(c, 1, "删除文章失败："+err.Error())
+		log.Printf("删除文章失败 article_id=%d: %v", id, err)
+		helper.Error(c, 1, "删除文章失败，请稍后重试")
 		return
+	}
+
+	if urls := extractArticleImageURLs(deletedContent); len(urls) > 0 {
+		cleanupArticleImages(urls, id)
 	}
 
 	helper.Success(c, nil, "删除文章成功")

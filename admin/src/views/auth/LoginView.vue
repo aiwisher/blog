@@ -10,8 +10,9 @@ import {
   NInput,
   NText,
 } from "naive-ui";
-import { fetchCaptcha, login } from "../../api/auth";
+import { exchangeHandoffTicket, fetchCaptcha, login } from "../../api/auth";
 import { setAuth } from "../../utils/auth";
+import { loadSiteConfig, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCOUNT_PATTERN = /^\d+$/;
@@ -28,7 +29,10 @@ const captchaId = ref("");
 const captchaImg = ref("");
 const captchaLoading = ref(false);
 const loading = ref(false);
+const handoffLoading = ref(false);
 const error = ref("");
+const initialTicket =
+  typeof route.query.ticket === "string" ? route.query.ticket : "";
 
 async function loadCaptcha() {
   if (captchaLoading.value) {
@@ -53,27 +57,36 @@ function onCaptchaClick() {
   }
 }
 
-// 前台用管理员账号登录后会携带 token 直接跳到后台登录页，这里接管登录态并进入后台首页。
-function consumeHandoff() {
-  const token = typeof route.query.token === "string" ? route.query.token : "";
-  if (!token || Number(route.query.role) !== 1) {
+// 前台用管理员账号登录后会携带一次性票据跳到后台登录页，这里兑换登录态并进入后台首页。
+async function consumeHandoff() {
+  if (!initialTicket) {
     return false;
   }
-  setAuth({
-    token,
-    nickname: typeof route.query.nickname === "string" ? route.query.nickname : "",
-    role: 1,
-  });
-  const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
-  router.replace(redirect);
-  return true;
+  handoffLoading.value = true;
+  try {
+    const data = await exchangeHandoffTicket(initialTicket);
+    if (data.role !== 1 || !data.token) {
+      throw new Error("该账号没有后台管理权限");
+    }
+    setAuth(data);
+    const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
+    router.replace(redirect);
+    return true;
+  } catch (err) {
+    error.value = err.message || "登录票据无效或已过期，请重新登录";
+    return false;
+  } finally {
+    handoffLoading.value = false;
+  }
 }
 
-if (!consumeHandoff()) {
-  onMounted(() => {
-    loadCaptcha();
-  });
-}
+onMounted(async () => {
+  loadSiteConfig();
+  if (initialTicket && (await consumeHandoff())) {
+    return;
+  }
+  loadCaptcha();
+});
 
 async function onSubmit() {
   if (loading.value) {
@@ -123,7 +136,14 @@ async function onSubmit() {
 
 <template>
   <div class="login-page">
-    <n-card class="login-card" title="我的博客 · 后台">
+    <n-card
+      v-if="handoffLoading"
+      class="login-card"
+      :title="`${siteConfig.title} · 后台`"
+    >
+      <n-text depth="3">正在进入后台…</n-text>
+    </n-card>
+    <n-card v-else class="login-card" :title="`${siteConfig.title} · 后台`">
       <n-text depth="3">管理员使用邮箱或账号、密码和图形验证码登录</n-text>
 
       <n-form

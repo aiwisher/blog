@@ -2,6 +2,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -84,14 +86,82 @@ type ServerConfig struct {
 
 // GetJWTConfig 从环境变量读取 JWT 配置。
 func GetJWTConfig() JWTConfig {
-	hours, err := strconv.Atoi(os.Getenv("JWT_EXPIRE_HOURS"))
+	hours, err := strconv.Atoi(strings.TrimSpace(os.Getenv("JWT_EXPIRE_HOURS")))
 	if err != nil || hours <= 0 {
 		hours = 24
 	}
 	return JWTConfig{
-		Secret:      os.Getenv("JWT_SECRET"),
+		Secret:      strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		ExpireHours: hours,
 	}
+}
+
+// ValidateJWTConfig 在启动时校验 JWT 密钥，避免空密钥或过短密钥上线。
+func ValidateJWTConfig() error {
+	c := GetJWTConfig()
+	if c.Secret == "" {
+		return errors.New("JWT_SECRET 未配置，请在 server/.env 中设置至少 32 字节的随机密钥")
+	}
+	if len(c.Secret) < 32 {
+		return fmt.Errorf("JWT_SECRET 长度不足：当前 %d 字节，至少需要 32 字节", len(c.Secret))
+	}
+	return nil
+}
+
+// GetAllowedCORSOrigins 返回允许跨域访问的前端 Origin 白名单（小写、不带末尾斜杠）。
+// 未配置 CORS_ALLOWED_ORIGINS 时默认放行站点地址与本地前台/后台开发端口。
+func GetAllowedCORSOrigins() []string {
+	origins := make([]string, 0, 8)
+	seen := make(map[string]struct{}, 8)
+	addOrigin := func(value string) {
+		value = strings.ToLower(strings.TrimRight(strings.TrimSpace(value), "/"))
+		if value == "" {
+			return
+		}
+		if _, ok := seen[value]; ok {
+			return
+		}
+		seen[value] = struct{}{}
+		origins = append(origins, value)
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			addOrigin(item)
+		}
+		return origins
+	}
+	addOrigin(GetSiteConfig().FrontendURL)
+	addOrigin("http://localhost:5173")
+	addOrigin("http://127.0.0.1:5173")
+	addOrigin("http://localhost:5174")
+	addOrigin("http://127.0.0.1:5174")
+	return origins
+}
+
+// GetTrustedProxies 返回可信反向代理地址列表（逗号分隔）。
+// 留空表示不信任任何代理，c.ClientIP() 直接取 TCP 对端地址，防止伪造 X-Forwarded-For。
+func GetTrustedProxies() []string {
+	raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES"))
+	if raw == "" || strings.EqualFold(raw, "none") {
+		return nil
+	}
+	proxies := make([]string, 0, 4)
+	for _, item := range strings.Split(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			proxies = append(proxies, item)
+		}
+	}
+	return proxies
+}
+
+// GetDBLogLevel 返回数据库日志级别，默认 warn（只打印慢查询与错误，避免泄露 SQL 参数）。
+func GetDBLogLevel() string {
+	level := strings.ToLower(strings.TrimSpace(os.Getenv("DB_LOG_LEVEL")))
+	if level == "" {
+		return "warn"
+	}
+	return level
 }
 
 // JWTConfig 是登录令牌的签名配置。
@@ -168,15 +238,66 @@ func GetAIConfig() AIConfig {
 	}
 }
 
+// ChatConfig 是公共聊天室相关的运行配置。
+type ChatConfig struct {
+	// AllowedOrigins WebSocket 握手允许的 Origin 白名单（逗号分隔，环境变量 CHAT_ALLOWED_ORIGINS）。
+	AllowedOrigins []string
+	// RequireRealName 为 true 时未实名用户不能发言（默认 false，仅本地演示）。
+	RequireRealName bool
+	// MaxConnectionsPerIP 单个 IP 允许的最大并发 WebSocket 连接数。
+	MaxConnectionsPerIP int
+}
+
+// GetChatConfig 从环境变量读取聊天室配置，未配置时给出适合本地开发的默认值。
+func GetChatConfig() ChatConfig {
+	origins := make([]string, 0, 4)
+	seen := make(map[string]struct{})
+	addOrigin := func(value string) {
+		value = strings.TrimRight(strings.TrimSpace(value), "/")
+		if value == "" {
+			return
+		}
+		if _, ok := seen[value]; ok {
+			return
+		}
+		seen[value] = struct{}{}
+		origins = append(origins, value)
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("CHAT_ALLOWED_ORIGINS")); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			addOrigin(item)
+		}
+	} else {
+		addOrigin(GetSiteConfig().FrontendURL)
+		addOrigin("http://localhost:5173")
+		addOrigin("http://127.0.0.1:5173")
+	}
+
+	requireReal := strings.TrimSpace(os.Getenv("CHAT_REQUIRE_REALNAME"))
+	requireRealName := strings.EqualFold(requireReal, "true") || requireReal == "1"
+
+	maxConns, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CHAT_MAX_CONNECTIONS_PER_IP")))
+	if err != nil || maxConns <= 0 {
+		maxConns = 10
+	}
+
+	return ChatConfig{
+		AllowedOrigins:      origins,
+		RequireRealName:     requireRealName,
+		MaxConnectionsPerIP: maxConns,
+	}
+}
+
 // GetEmailConfig 从环境变量读取邮箱验证码发送配置。
-// EMAIL_DEV_MODE 未配置或为 true 时使用模拟发送；配置为 false 时按 SMTP_HOST 等配置真实发信。
+// EMAIL_DEV_MODE 默认关闭；只有显式设置为 true/1 时才使用模拟发送（验证码写入日志并随接口返回）。
 func GetEmailConfig() EmailConfig {
 	port, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SMTP_PORT")))
 	if err != nil || port <= 0 {
 		port = 465
 	}
-	dev := strings.TrimSpace(os.Getenv("EMAIL_DEV_MODE"))
-	devMode := dev == "" || !strings.EqualFold(dev, "false")
+	dev := strings.ToLower(strings.TrimSpace(os.Getenv("EMAIL_DEV_MODE")))
+	devMode := dev == "true" || dev == "1"
 	from := strings.TrimSpace(os.Getenv("SMTP_FROM"))
 	if from == "" {
 		from = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))

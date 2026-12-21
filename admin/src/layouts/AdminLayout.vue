@@ -14,6 +14,7 @@ import {
 } from "naive-ui";
 import {
   ChatbubbleEllipsesOutline,
+  ChatbubblesOutline,
   CloseOutline,
   DocumentTextOutline,
   FolderOpenOutline,
@@ -22,6 +23,8 @@ import {
   SettingsOutline,
 } from "@vicons/ionicons5";
 import { clearAuth, getUser } from "../utils/auth";
+import { loadSiteConfig, siteConfig } from "../utils/siteConfig";
+import { logout as requestLogout } from "../api/auth";
 import { fetchProfile } from "../api/profile";
 import { profileStore } from "../utils/profileStore";
 import { isTabDirty, removeTab, tabsStore } from "../utils/tabsStore";
@@ -38,6 +41,11 @@ const menuOptions = [
     label: "评论管理",
     key: "comments",
     icon: renderIcon(ChatbubbleEllipsesOutline),
+  },
+  {
+    label: "聊天室管理",
+    key: "chat",
+    icon: renderIcon(ChatbubblesOutline),
   },
   { label: "分类管理", key: "categories", icon: renderIcon(FolderOpenOutline) },
   { label: "标签管理", key: "tags", icon: renderIcon(PricetagsOutline) },
@@ -68,7 +76,10 @@ async function loadAvatar() {
   }
 }
 
-onMounted(loadAvatar);
+onMounted(() => {
+  loadAvatar();
+  loadSiteConfig();
+});
 watch(() => route.fullPath, loadAvatar);
 
 const activeKey = computed(() => {
@@ -129,17 +140,23 @@ const userOptions = [
   { label: "退出登录", key: "logout" },
 ];
 
-function onUserAction(key) {
+async function onUserAction(key) {
   if (key === "front") {
     window.open(FRONT_URL, "_blank", "noopener");
   } else if (key === "logout") {
+    try {
+      // 先让服务端递增 token_version 使当前令牌失效，失败（如已过期）也不阻塞本地退出。
+      await requestLogout();
+    } catch {
+      // 忽略退出接口异常
+    }
     clearAuth();
     router.replace({ name: "login" });
   }
 }
 
 watchEffect(() => {
-  document.title = `${route.meta.title || "后台管理"} - 博客后台`;
+  document.title = `${route.meta.title || "后台管理"} - ${siteConfig.title} 后台`;
 });
 </script>
 
@@ -155,7 +172,7 @@ watchEffect(() => {
       show-trigger
       :native-scrollbar="false"
     >
-      <div v-if="!collapsed" class="sider-brand">我的博客 · 后台</div>
+      <div v-if="!collapsed" class="sider-brand">{{ siteConfig.title }} · 后台</div>
       <n-menu
         inverted
         :value="activeKey"

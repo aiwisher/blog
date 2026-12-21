@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	articleCompleteMaxTokens = 2048
-	articlePolishMaxTokens   = 2048
+	articleCompleteMaxTokens = 8192
+	articlePolishMaxTokens   = 8192
 	articleTextClientTimeout = 65 * time.Second
 )
 
@@ -124,6 +124,9 @@ func deepseekText(ctx context.Context, settings Settings, systemPrompt, userProm
 	}
 	if len(chatResp.Choices) == 0 || strings.TrimSpace(chatResp.Choices[0].Message.Content) == "" {
 		return "", errors.New("AI 未返回内容")
+	}
+	if chatResp.Choices[0].FinishReason == "length" {
+		return "", errors.New("AI 输出达到长度上限，内容可能不完整，请缩短正文后重试")
 	}
 	return chatResp.Choices[0].Message.Content, nil
 }

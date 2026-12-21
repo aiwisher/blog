@@ -55,3 +55,30 @@ export function uploadMyAvatar(file) {
 export function fetchPinnedArticles() {
   return request("/get_pinned_articles");
 }
+
+export function fetchSiteConfig() {
+  return request("/get_site_config");
+}
+
+export function changePassword(payload) {
+  return request("/user/password", { method: "PUT", body: payload });
+}
+
+export function sendChangeEmailCode({ email, captchaId, captchaCode }) {
+  return request("/user/email/code", {
+    method: "POST",
+    body: {
+      email,
+      captcha_id: captchaId,
+      captcha_code: captchaCode,
+    },
+  });
+}
+
+export function changeEmail(payload) {
+  return request("/user/email", { method: "PUT", body: payload });
+}
+
+export function deleteAccount(payload) {
+  return request("/user/account/delete", { method: "POST", body: payload });
+}

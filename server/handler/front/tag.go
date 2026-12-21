@@ -4,6 +4,7 @@ import (
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,7 +21,8 @@ func GetTagList(c *gin.Context) {
 	var list []model.Tag
 	tx := dao.Db.Table(model.TableNameTag).Select("tag.id, tag.name").Find(&list)
 	if tx.Error != nil {
-		helper.Error(c, 1, tx.Error.Error())
+		log.Printf("查询标签列表失败: %v", tx.Error)
+		helper.Error(c, 1, "获取标签列表失败")
 		return
 	}
 

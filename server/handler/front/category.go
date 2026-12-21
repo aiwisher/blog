@@ -4,6 +4,7 @@ import (
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +22,8 @@ func GetCategoryList(c *gin.Context) {
 	var list []model.Category
 	tx := dao.Db.Table(model.TableNameCategory).Find(&list)
 	if tx.Error != nil {
-		helper.Error(c, 1, tx.Error.Error())
+		log.Printf("查询分类列表失败: %v", tx.Error)
+		helper.Error(c, 1, "获取分类列表失败")
 		return
 	}
 	resp := &GetCategoryResp{List: list}

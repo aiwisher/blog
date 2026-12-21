@@ -37,6 +37,7 @@ func Start(ctx context.Context) {
 			go defaultReviewWorker.loop(ctx)
 		}
 		go defaultReviewWorker.scanLoop(ctx)
+		go storageCleanupLoop(ctx)
 	})
 }
 

@@ -1,7 +1,12 @@
 import { request } from "./request";
 
-export function fetchComments(articleId) {
-  return request(`/get_comments?articleId=${articleId}`);
+export function fetchComments(articleId, { page = 1, pageSize = 20 } = {}) {
+  const params = new URLSearchParams({
+    articleId: String(articleId),
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  return request(`/get_comments?${params.toString()}`);
 }
 
 export function createComment(articleId, content) {

@@ -334,13 +334,19 @@ func (r profileManagement) UploadAvatar(c *gin.Context) {
 	url := "/uploads/avatars/" + filepath.Base(dst)
 	profile, err := getOrCreateProfile(info.UID)
 	if err != nil {
+		helper.RemoveUploadFile(url)
 		helper.Error(c, 1, "获取个人信息失败")
 		return
 	}
+	oldAvatar := profile.Avatar
 	profile.Avatar = url
 	if err := dao.Db.Save(profile).Error; err != nil {
+		helper.RemoveUploadFile(url)
 		helper.Error(c, 1, "保存头像失败，请稍后重试")
 		return
+	}
+	if oldAvatar != "" && oldAvatar != url {
+		helper.RemoveUploadFile(oldAvatar)
 	}
 	helper.Success(c, gin.H{"avatar": url}, "头像上传成功")
 }

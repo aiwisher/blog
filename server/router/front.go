@@ -1,6 +1,7 @@
 package router
 
 import (
+	"blog/handler/admin"
 	"blog/handler/front"
 	"blog/middleware"
 
@@ -29,6 +30,8 @@ func RegisterFront(r *gin.Engine) {
 	r.GET("/get_my_profile", middleware.AuthRequired, front.ProfileManagement.GetMyProfile)
 	// 首页个人置顶列表：GET /get_pinned_articles，按资料中保存的顺序返回置顶文章
 	r.GET("/get_pinned_articles", front.PinnedArticleManagement.GetPinnedArticles)
+	// 站点基础配置（标题、副标题、举报邮箱）：GET /get_site_config
+	r.GET("/get_site_config", front.GetSiteConfig)
 
 	// ===== 前台 · 评论 =====
 	// 文章评论列表：GET /get_comments?articleId=1
@@ -46,4 +49,11 @@ func RegisterFront(r *gin.Engine) {
 	userGroup.PUT("/profile", front.ProfileManagement.UpdateMyProfile)
 	// 上传自己的头像：POST /user/avatar（multipart/form-data，字段名 avatar）
 	userGroup.POST("/avatar", front.ProfileManagement.UploadMyAvatar)
+	// 修改自己的登录密码：PUT /user/password {"old_password":"...","new_password":"..."}
+	userGroup.PUT("/password", front.ProfileManagement.ChangePassword)
+	// 换绑登录邮箱：POST /user/email/code 发送新邮箱验证码，PUT /user/email 提交换绑
+	userGroup.POST("/email/code", admin.UserAccountManagement.SendChangeEmailCode)
+	userGroup.PUT("/email", admin.UserAccountManagement.ChangeEmail)
+	// 注销账号：POST /user/account/delete {"password":"..."}
+	userGroup.POST("/account/delete", admin.UserAccountManagement.DeleteMyAccount)
 }

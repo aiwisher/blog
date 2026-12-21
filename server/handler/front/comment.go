@@ -7,6 +7,7 @@ import (
 	"blog/helper"
 	"blog/worker"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -82,6 +83,8 @@ var commentIPLimiter = &ipRateLimiter{hits: make(map[string][]time.Time)}
 // GetCommentsReq 是评论列表接口的查询参数。
 type GetCommentsReq struct {
 	ArticleId int `form:"articleId"` // 文章 ID
+	Page      int `form:"page"`      // 页码，从 1 开始
+	PageSize  int `form:"pageSize"`  // 每页条数，默认 20，最大 50
 }
 
 // CommentItem 是评论列表中的单条评论，用户昵称和头像从用户相关表关联补全。
@@ -112,11 +115,26 @@ type CreateCommentReq struct {
 func GetComments(c *gin.Context) {
 	var req GetCommentsReq
 	if err := c.ShouldBindQuery(&req); err != nil {
-		helper.Error(c, 1, err.Error())
+		helper.Error(c, 1, "查询参数格式不正确")
 		return
 	}
 	if req.ArticleId <= 0 {
 		helper.Error(c, 1, "文章 ID 不合法")
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 || req.PageSize > 50 {
+		req.PageSize = 20
+	}
+
+	var total int64
+	if err := dao.Db.Model(&model.Comment{}).
+		Where("article_id = ? AND status = ?", req.ArticleId, model.CommentStatusPublished).
+		Count(&total).Error; err != nil {
+		log.Printf("统计评论总数失败 article_id=%d: %v", req.ArticleId, err)
+		helper.Error(c, 1, "获取评论列表失败，请稍后重试")
 		return
 	}
 
@@ -129,12 +147,15 @@ func GetComments(c *gin.Context) {
 		Joins("LEFT JOIN user_profile AS p ON p.user_id = c.user_id").
 		Where("c.article_id = ? AND c.status = ?", req.ArticleId, model.CommentStatusPublished).
 		Order("c.id DESC").
+		Limit(req.PageSize).
+		Offset((req.Page - 1) * req.PageSize).
 		Scan(&list).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询评论列表失败 article_id=%d: %v", req.ArticleId, err)
+		helper.Error(c, 1, "获取评论列表失败，请稍后重试")
 		return
 	}
 
-	helper.Success(c, CommentListResp{List: list, Total: len(list)}, "获取评论列表成功")
+	helper.Success(c, CommentListResp{List: list, Total: int(total)}, "获取评论列表成功")
 }
 
 // sanitizeCommentContent 清洗评论内容：统一换行、折叠过多空行、移除控制字符和零宽/方向控制字符。
@@ -304,7 +325,14 @@ func DeleteComment(c *gin.Context) {
 		return
 	}
 
-	if err := dao.Db.Delete(&model.Comment{}, id).Error; err != nil {
+	err = dao.Db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("comment_id = ?", id).Delete(&model.AIReviewLog{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&model.Comment{}, id).Error
+	})
+	if err != nil {
+		log.Printf("删除评论失败 comment_id=%d: %v", id, err)
 		helper.Error(c, 1, "删除评论失败，请稍后重试")
 		return
 	}

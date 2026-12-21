@@ -1,11 +1,14 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { marked } from "marked";
+import DOMPurify from "dompurify";
 import { fetchArticleDetail, toggleArticleLike } from "../../api/article";
 import { createComment, deleteComment, fetchComments } from "../../api/comment";
+import { pageTitle } from "../../utils/siteConfig";
 
 const COMMENT_MAX_LENGTH = 500;
+const COMMENT_PAGE_SIZE = 20;
 
 const props = defineProps({
   id: { type: String, required: true },
@@ -36,7 +39,10 @@ const currentUser = ref(readUser());
 
 const comments = ref([]);
 const commentsLoading = ref(false);
+const commentsLoadingMore = ref(false);
 const commentsError = ref("");
+const commentPage = ref(1);
+const commentTotal = ref(0);
 const commentContent = ref("");
 const commentSubmitting = ref(false);
 const commentSubmitError = ref("");
@@ -50,6 +56,12 @@ const displayComments = computed(() => [
   ...pendingComments.value,
   ...comments.value,
 ]);
+const displayCommentCount = computed(
+  () => commentTotal.value + pendingComments.value.length
+);
+const hasMoreComments = computed(
+  () => comments.value.length < commentTotal.value
+);
 let pendingTimers = [];
 
 function clearPendingTimers() {
@@ -76,8 +88,18 @@ function schedulePendingRefresh(commentId) {
   );
 }
 
+watchEffect(() => {
+  if (article.value?.title) {
+    document.title = pageTitle(article.value.title);
+  }
+});
+
 const renderedContent = computed(() =>
-  article.value ? marked.parse(article.value.content || "") : ""
+  article.value
+    ? DOMPurify.sanitize(marked.parse(article.value.content || ""), {
+        USE_PROFILES: { html: true },
+      })
+    : ""
 );
 
 const dateFmt = new Intl.DateTimeFormat("zh-CN", {
@@ -181,16 +203,26 @@ async function toggleLike() {
   }
 }
 
-async function loadComments() {
-  commentsLoading.value = true;
+async function loadComments({ append = false } = {}) {
+  const targetPage = append ? commentPage.value + 1 : 1;
+  if (append) {
+    commentsLoadingMore.value = true;
+  } else {
+    commentsLoading.value = true;
+  }
   commentsError.value = "";
   try {
-    const data = await fetchComments(props.id);
+    const data = await fetchComments(props.id, {
+      page: targetPage,
+      pageSize: COMMENT_PAGE_SIZE,
+    });
     const published = data.list ?? [];
-    comments.value = published;
+    comments.value = append ? [...comments.value, ...published] : published;
+    commentPage.value = targetPage;
+    commentTotal.value = Number(data.total ?? published.length);
     const hadPending = pendingComments.value.length > 0;
     if (hadPending) {
-      const publishedIds = new Set(published.map((item) => item.id));
+      const publishedIds = new Set(comments.value.map((item) => item.id));
       pendingComments.value = pendingComments.value.filter(
         (item) => !publishedIds.has(item.id)
       );
@@ -204,8 +236,19 @@ async function loadComments() {
   } catch (err) {
     commentsError.value = err.message;
   } finally {
-    commentsLoading.value = false;
+    if (append) {
+      commentsLoadingMore.value = false;
+    } else {
+      commentsLoading.value = false;
+    }
   }
+}
+
+function loadMoreComments() {
+  if (commentsLoadingMore.value || !hasMoreComments.value) {
+    return;
+  }
+  loadComments({ append: true });
 }
 
 async function loadDetail() {
@@ -219,7 +262,10 @@ async function loadDetail() {
   likeCount.value = 0;
   likeError.value = "";
   comments.value = [];
+  commentsLoadingMore.value = false;
   commentsError.value = "";
+  commentPage.value = 1;
+  commentTotal.value = 0;
   commentSubmitError.value = "";
   commentTip.value = "";
   clearPendingTimers();
@@ -232,16 +278,22 @@ async function loadDetail() {
     copyright.value = data.Copyright ?? null;
     liked.value = Boolean(data.Liked);
     likeCount.value = data.Article.like_count ?? 0;
-    document.title = `${data.Article.title} - 我的博客`;
     await loadComments();
   } catch (err) {
-    error.value = `${err.message}。请确认服务端已在 127.0.0.1:8008 启动。`;
+    error.value = err.message;
   } finally {
     loading.value = false;
   }
 }
 
-onMounted(loadDetail);
+function onAuthChanged() {
+  currentUser.value = readUser();
+}
+
+onMounted(() => {
+  window.addEventListener("auth-changed", onAuthChanged);
+  loadDetail();
+});
 watch(() => props.id, loadDetail);
 
 // 点击标签回到首页，并按该标签筛选文章。
@@ -331,7 +383,10 @@ async function removeComment(comment) {
   }
 }
 
-onBeforeUnmount(clearPendingTimers);
+onBeforeUnmount(() => {
+  clearPendingTimers();
+  window.removeEventListener("auth-changed", onAuthChanged);
+});
 </script>
 
 <template>
@@ -444,7 +499,7 @@ onBeforeUnmount(clearPendingTimers);
       <section class="comment-card">
         <div class="comment-head">
           <h2 class="section-title">评论</h2>
-          <span class="comment-count">{{ displayComments.length }} 条</span>
+          <span class="comment-count">{{ displayCommentCount }} 条</span>
         </div>
 
         <div v-if="currentUser" class="comment-form">
@@ -538,6 +593,16 @@ onBeforeUnmount(clearPendingTimers);
               </div>
             </li>
           </ul>
+          <div v-if="hasMoreComments" class="comment-more">
+            <button
+              class="btn"
+              type="button"
+              :disabled="commentsLoadingMore"
+              @click="loadMoreComments"
+            >
+              {{ commentsLoadingMore ? "加载中…" : "加载更多评论" }}
+            </button>
+          </div>
         </div>
       </section>
     </template>

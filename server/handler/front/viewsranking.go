@@ -4,6 +4,7 @@ import (
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
+	"log"
 
 	"github.com/gin-gonic/gin"
 )
@@ -11,6 +12,7 @@ import (
 // Ranking 是浏览量排行榜中的单篇文章。
 type Ranking struct {
 	Rank      int    `json:"rank"` // 名次，从 1 开始
+	ID        int64  `json:"id"`   // 文章 ID，供前端跳转详情
 	Title     string `json:"title"`
 	ViewCount int32  `json:"view_count"`
 }
@@ -31,7 +33,8 @@ func GetRankings(c *gin.Context) {
 		Order("view_count DESC, id ASC").
 		Limit(10).
 		Find(&ranking).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询浏览量排行榜失败: %v", err)
+		helper.Error(c, 1, "获取排行榜失败")
 		return
 	}
 
@@ -39,6 +42,7 @@ func GetRankings(c *gin.Context) {
 	for i, v := range ranking {
 		resp.List = append(resp.List, Ranking{
 			Rank:      i + 1,
+			ID:        v.ID,
 			Title:     v.Title,
 			ViewCount: v.ViewCount,
 		})

@@ -21,7 +21,23 @@ export async function request(path, { method = "GET", body } = {}) {
 
   const res = await fetch(`${BASE_URL}${path}`, options);
   if (!res.ok) {
-    throw new Error(`请求失败：HTTP ${res.status}`);
+    if (res.status === 401) {
+      clearAuth();
+      if (!window.location.pathname.startsWith("/login")) {
+        const redirect = encodeURIComponent(
+          window.location.pathname + window.location.search
+        );
+        window.location.assign(`/login?redirect=${redirect}`);
+      }
+    }
+    let errMsg = "";
+    try {
+      const errPayload = await res.json();
+      errMsg = errPayload.msg || errPayload.error || "";
+    } catch {
+      // 非 JSON 错误响应忽略
+    }
+    throw new Error(errMsg || `请求失败：HTTP ${res.status}`);
   }
   const payload = await res.json();
   if (payload.code !== 0) {

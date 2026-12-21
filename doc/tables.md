@@ -7,14 +7,17 @@ CREATE TABLE `article`
     `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `category_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '分类ID，分类表的主键ID',
     `author`     VARCHAR(64)  NOT NULL COMMENT '作者',
+    `user_id`    BIGINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '作者用户ID',
     `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `title`      VARCHAR(255) NOT NULL COMMENT '标题',
     `content`    LONGTEXT     NOT NULL COMMENT '内容',
     `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '0草稿 1已发布',
     `view_count` INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '浏览次数',
+    `like_count` INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '点赞数',
     PRIMARY KEY (`id`),
     KEY `idx_category_id` (`category_id`),
-    KEY `idx_status` (`status`)
+    KEY `idx_status` (`status`),
+    KEY `idx_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章表';
 ```
 
@@ -65,6 +68,20 @@ CREATE TABLE `article_tag`
     KEY `idx_tag_id` (`tag_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章标签关系表';
 ```
+
+## 文章点赞表
+```sql
+CREATE TABLE `article_like`
+(
+    `article_id` BIGINT UNSIGNED NOT NULL COMMENT '文章ID',
+    `user_id`    BIGINT UNSIGNED NOT NULL COMMENT '点赞用户ID',
+    `created_at` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '点赞时间',
+    PRIMARY KEY (`article_id`, `user_id`),
+    KEY `idx_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章点赞表';
+```
+
+> 聊天室相关表（`chat_messages`、`chat_user_states`、`chat_reports`、`chat_audit_logs`、`chat_moderation_logs`、`chat_settings`）以及 `comment`、`article_like`、`ai_review_log`、`user_profile` 由服务启动时 `AutoMigrate` 自动创建/补列；`user`、`article`、`category`、`tag`、`config`、`article_tag` 为核心基础表，新环境需先按本文档建表。
 
 # 用户数据表
 ```sql
@@ -149,6 +166,7 @@ CREATE TABLE `ai_review_log`
 ```
 
 > AI 审阅与文章写作助手的默认配置由服务启动时自动写入 `config` 表 `ai_review` 分组（含 `ai.review_prompt`、`ai.article_complete_prompt`、`ai.article_polish_prompt`）；`DEEPSEEK_API_KEY` 只放 `server/.env`，留空时自动使用本地 Mock 审阅器。
+> 站点基础配置由服务启动时自动写入 `config` 表 `site` 分组：`site.title`（站点标题）、`site.subtitle`（副标题）、`site.report_email`（前台举报邮箱）；`ai.` 与 `site.` 前缀为内置配置，后台只允许修改值，不允许改名或删除。
 
 ## 测试数据
 ```sql

@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watchEffect } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { fetchCaptcha, login } from "../../api/auth";
+import { fetchCaptcha, login, createAdminHandoffTicket } from "../../api/auth";
+import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCOUNT_PATTERN = /^\d+$/;
@@ -98,14 +99,13 @@ async function onSubmit() {
       })
     );
     if (data.role === 1) {
-      // 管理员登录后直接携带登录态跳转到独立部署的后台应用。
-      const query = new URLSearchParams({
-        token: data.token,
-        id: String(data.id),
-        nickname: data.nickname || "",
-        role: String(data.role),
-      });
-      window.location.href = `${adminUrl}/login?${query.toString()}`;
+      // 管理员登录后通过一次性票据交接到独立部署的后台应用，避免 JWT 出现在 URL 中。
+      try {
+        const { ticket } = await createAdminHandoffTicket();
+        window.location.href = `${adminUrl}/login?ticket=${encodeURIComponent(ticket)}`;
+      } catch {
+        window.location.href = `${adminUrl}/login`;
+      }
       return;
     }
     // 读者留在前台页面，头部会展示当前登录的昵称与头像入口。
@@ -121,8 +121,11 @@ async function onSubmit() {
   }
 }
 
+watchEffect(() => {
+  document.title = pageTitle("登录");
+});
+
 onMounted(() => {
-  document.title = "登录 - 我的博客";
   loadCaptcha();
 });
 </script>
@@ -132,7 +135,7 @@ onMounted(() => {
     <form class="login-card" @submit.prevent="onSubmit">
       <div class="login-brand">
         <span class="brand-mark">G</span>
-        <span class="brand-name">我的博客</span>
+        <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>登录</h2>
       <p class="login-sub">使用邮箱或账号和密码登录，需先完成图形验证码校验</p>
@@ -198,6 +201,17 @@ onMounted(() => {
       </button>
 
       <p class="login-switch">
+        <RouterLink
+          :to="{
+            name: 'forgot-password',
+            query: email.trim() ? { email: email.trim() } : {},
+          }"
+        >
+          忘记密码？
+        </RouterLink>
+      </p>
+
+      <p class="login-switch">
         还没有账号？
         <RouterLink
           :to="{
@@ -209,6 +223,17 @@ onMounted(() => {
           }"
         >
           立即注册
+        </RouterLink>
+      </p>
+
+      <p class="login-legal">
+        登录即表示你已阅读并同意
+        <RouterLink to="/legal/user-agreement" target="_blank">
+          《用户协议》
+        </RouterLink>
+        和
+        <RouterLink to="/legal/privacy-policy" target="_blank">
+          《隐私政策》
         </RouterLink>
       </p>
     </form>

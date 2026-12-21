@@ -5,6 +5,7 @@ import (
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
+	"log"
 	"strings"
 	"time"
 
@@ -44,7 +45,7 @@ func Index(c *gin.Context) {
 	req := IndexReq{}
 	// ShouldBindQuery 会把 URL 上的查询参数按 form tag 绑定到 req。
 	if err := c.ShouldBindQuery(&req); err != nil {
-		helper.Error(c, 1, err.Error())
+		helper.Error(c, 1, "查询参数格式不正确")
 		return
 	}
 
@@ -83,7 +84,8 @@ func Index(c *gin.Context) {
 	// 统计满足条件的文章总数，前端用它计算总页数。
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("统计文章总数失败: %v", err)
+		helper.Error(c, 1, "获取文章列表失败，请稍后重试")
 		return
 	}
 
@@ -92,25 +94,44 @@ func Index(c *gin.Context) {
 	var aList []model.Article
 	// 按 id 倒序取当前页的文章。
 	if err := query.Limit(req.PageSize).Offset(offset).Order("id desc").Find(&aList).Error; err != nil {
-		helper.Error(c, 1, err.Error())
+		log.Printf("查询文章列表失败: %v", err)
+		helper.Error(c, 1, "获取文章列表失败，请稍后重试")
 		return
 	}
 
-	resp := new(IndexResp)
-	resp.List = make([]IndexListItem, 0)
+	// 批量查询当前页文章的标签，避免逐篇查询造成的 N+1 问题。
+	articleIDs := make([]int64, 0, len(aList))
 	for _, v := range aList {
-		// 查询当前文章关联的标签。
-		// 说明：这里是循环里逐篇查询（N+1 查询），数据量大时可以改成 IN 批量查询再在内存中分组。
-		tags := make([]model.Tag, 0)
-		err := dao.Db.Table(model.TableNameArticleTag).
-			Select("tag.id, tag.name").
-			// article_tag 通过 tag_id 左连接 tag 表，拿到标签的 id 和名字。
-			Joins("LEFT JOIN tag ON tag.id = article_tag.tag_id").
-			Where("article_tag.article_id = ?", v.ID).
-			Find(&tags).Error
-		if err != nil {
-			helper.Error(c, 1, err.Error())
+		articleIDs = append(articleIDs, v.ID)
+	}
+	tagRows := make([]struct {
+		ArticleID int64 `gorm:"column:article_id"`
+		ID        int64 `gorm:"column:id"`
+		Name      string `gorm:"column:name"`
+	}, 0)
+	if len(articleIDs) > 0 {
+		if err := dao.Db.Table(model.TableNameArticleTag).
+			Select("article_tag.article_id, tag.id, tag.name").
+			Joins("JOIN tag ON tag.id = article_tag.tag_id").
+			Where("article_tag.article_id IN ?", articleIDs).
+			Order("tag.id ASC").
+			Scan(&tagRows).Error; err != nil {
+			log.Printf("批量查询文章标签失败: %v", err)
+			helper.Error(c, 1, "获取文章列表失败，请稍后重试")
 			return
+		}
+	}
+	tagsByArticle := make(map[int64][]model.Tag, len(aList))
+	for _, row := range tagRows {
+		tagsByArticle[row.ArticleID] = append(tagsByArticle[row.ArticleID], model.Tag{ID: row.ID, Name: row.Name})
+	}
+
+	resp := new(IndexResp)
+	resp.List = make([]IndexListItem, 0, len(aList))
+	for _, v := range aList {
+		tags := tagsByArticle[v.ID]
+		if tags == nil {
+			tags = make([]model.Tag, 0)
 		}
 		resp.List = append(resp.List, IndexListItem{
 			ID:         v.ID,

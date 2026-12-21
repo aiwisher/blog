@@ -4,6 +4,7 @@ import LoginView from "../views/auth/LoginView.vue";
 import ArticleListView from "../views/article/ArticleListView.vue";
 import ArticleFormView from "../views/article/ArticleFormView.vue";
 import CommentListView from "../views/comment/CommentListView.vue";
+import ChatManagementView from "../views/chat/ChatManagementView.vue";
 import CategoryView from "../views/category/CategoryView.vue";
 import TagView from "../views/tag/TagView.vue";
 import ConfigView from "../views/config/ConfigView.vue";
@@ -49,6 +50,12 @@ const router = createRouter({
           name: "comments",
           component: CommentListView,
           meta: { title: "评论管理" },
+        },
+        {
+          path: "chat",
+          name: "chat",
+          component: ChatManagementView,
+          meta: { title: "聊天室管理" },
         },
         {
           path: "categories",

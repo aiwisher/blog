@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watchEffect } from "vue";
 import { RouterLink } from "vue-router";
 import { fetchRankings } from "../../api/article";
+import { pageTitle } from "../../utils/siteConfig";
 
 const list = ref([]);
 const loading = ref(false);
@@ -16,15 +17,18 @@ async function loadRankings() {
     const data = await fetchRankings();
     list.value = data.List ?? [];
   } catch (err) {
-    error.value = `${err.message}。请确认服务端已在 127.0.0.1:8008 启动。`;
+    error.value = err.message || "排行榜加载失败，请稍后重试";
     list.value = [];
   } finally {
     loading.value = false;
   }
 }
 
+watchEffect(() => {
+  document.title = pageTitle("浏览量排行榜");
+});
+
 onMounted(() => {
-  document.title = "浏览量排行榜 - 我的博客";
   loadRankings();
 });
 </script>
@@ -63,7 +67,13 @@ onMounted(() => {
         <span class="ranking-no" :class="`no-${item.rank}`">
           {{ item.rank }}
         </span>
-        <span class="ranking-name" :title="item.title">{{ item.title }}</span>
+        <RouterLink
+          class="ranking-name"
+          :title="item.title"
+          :to="{ name: 'article', params: { id: item.id } }"
+        >
+          {{ item.title }}
+        </RouterLink>
         <span class="ranking-views">{{ viewFmt.format(item.view_count) }} 次阅读</span>
       </li>
     </ol>

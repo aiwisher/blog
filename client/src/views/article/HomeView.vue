@@ -1,8 +1,9 @@
 <script setup>
-import { computed, inject, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ArticleCard from "../../components/ArticleCard.vue";
 import { fetchArticles, fetchPinnedArticles } from "../../api/article";
+import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const PAGE_SIZE = 10;
 
@@ -100,7 +101,7 @@ async function loadArticles(targetPage) {
     articles.value = data.List ?? [];
     total.value = data.Total ?? 0;
   } catch (err) {
-    listError.value = `${err.message}。请确认服务端已在 127.0.0.1:8008 启动。`;
+    listError.value = err.message || "文章加载失败，请稍后重试";
     articles.value = [];
     total.value = 0;
   } finally {
@@ -141,8 +142,11 @@ watch([categoryId, tagId, keyword], () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
+watchEffect(() => {
+  document.title = pageTitle();
+});
+
 onMounted(() => {
-  document.title = "我的博客 · 分享代码学习经验";
   loadArticles(1);
   loadPinnedArticles();
 });
@@ -229,7 +233,7 @@ onMounted(() => {
             {{ avatarInitial }}
           </div>
         </div>
-        <h2 class="profile-name">{{ account.profile?.nickname || "我的博客" }}</h2>
+        <h2 class="profile-name">{{ account.profile?.nickname || siteConfig.title }}</h2>
         <p v-if="account.profile?.signature" class="profile-bio">
           {{ account.profile.signature }}
         </p>
@@ -242,12 +246,6 @@ onMounted(() => {
             <span>GitHub</span>
             <a :href="githubUrl" target="_blank" rel="noopener">
               {{ account.profile.github }}
-            </a>
-          </p>
-          <p v-if="account.profile.email" class="profile-detail">
-            <span>邮箱</span>
-            <a :href="`mailto:${account.profile.email}`">
-              {{ account.profile.email }}
             </a>
           </p>
         </div>
