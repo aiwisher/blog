@@ -1,8 +1,8 @@
 package chat
 
 import (
-	chatcore "blog/chat"
-	"blog/middleware"
+	api "blog/api/chat"
+	"blog/dao/auth"
 	"errors"
 	"net/http"
 	"strconv"
@@ -18,7 +18,7 @@ var upgrader = websocket.Upgrader{
 	WriteBufferSize: 1024,
 	Subprotocols:    []string{"chat"},
 	CheckOrigin: func(r *http.Request) bool {
-		service := chatcore.Default()
+		service := Default()
 		if service == nil {
 			return false
 		}
@@ -52,48 +52,48 @@ func closeAfterUpgrade(c *gin.Context, code int, reason string) {
 }
 
 // WS 处理 /ws 升级请求：校验 token、封禁状态、token_version、Origin 白名单与 IP 连接数。
-func WS(c *gin.Context) {
-	service := chatcore.Default()
+func (handler) WS(c *gin.Context) {
+	service := Default()
 	if service == nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "聊天室服务未初始化"})
+		c.AbortWithStatusJSON(http.StatusInternalServerError, api.WSErrorResp{Error: "聊天室服务未初始化"})
 		return
 	}
 
 	token := extractWSToken(c.Request)
 	if token == "" {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "未登录或登录已过期"})
+		c.AbortWithStatusJSON(http.StatusUnauthorized, api.WSErrorResp{Error: "未登录或登录已过期"})
 		return
 	}
-	claims, err := middleware.ParseToken(token)
+	claims, err := auth.ParseToken(token)
 	if err != nil {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "未登录或登录已过期"})
+		c.AbortWithStatusJSON(http.StatusUnauthorized, api.WSErrorResp{Error: "未登录或登录已过期"})
 		return
 	}
-	user, err := chatcore.LoadUserState(claims.UID)
+	user, err := LoadUserState(claims.UID)
 	if err != nil {
-		if errors.Is(err, chatcore.ErrUserNotFound) {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "账号不可用"})
+		if errors.Is(err, ErrUserNotFound) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, api.WSErrorResp{Error: "账号不可用"})
 			return
 		}
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "服务暂时不可用"})
+		c.AbortWithStatusJSON(http.StatusInternalServerError, api.WSErrorResp{Error: "服务暂时不可用"})
 		return
 	}
 	if user.Deleted {
-		closeAfterUpgrade(c, chatcore.CloseCodeSessionInvalid, "账号不可用")
+		closeAfterUpgrade(c, CloseCodeSessionInvalid, "账号不可用")
 		return
 	}
 	if user.IsBannedAt(time.Now()) {
-		closeAfterUpgrade(c, chatcore.CloseCodeBanned, "账号已被封禁")
+		closeAfterUpgrade(c, CloseCodeBanned, "账号已被封禁")
 		return
 	}
 	if claims.Ver != user.TokenVersion {
-		closeAfterUpgrade(c, chatcore.CloseCodeSessionInvalid, "登录状态已失效")
+		closeAfterUpgrade(c, CloseCodeSessionInvalid, "登录状态已失效")
 		return
 	}
 
 	ip := c.ClientIP()
 	if !service.AllowConnection(ip) {
-		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "连接数过多，请稍后再试"})
+		c.AbortWithStatusJSON(http.StatusTooManyRequests, api.WSErrorResp{Error: "连接数过多，请稍后再试"})
 		return
 	}
 
@@ -104,7 +104,7 @@ func WS(c *gin.Context) {
 		return
 	}
 
-	wsUser := &chatcore.User{
+	wsUser := &User{
 		ID:             user.ID,
 		Nickname:       user.Nickname,
 		Role:           user.Role,

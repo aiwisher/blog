@@ -1,8 +1,8 @@
 package middleware
 
 import (
-	"blog/chat"
 	"blog/dao/auth"
+	"blog/handler/chat"
 	"errors"
 	"net/http"
 	"time"
@@ -26,7 +26,7 @@ func loadChatAuth(c *gin.Context) (*auth.Claims, *chat.User, bool) {
 		abortChat(c, http.StatusUnauthorized, "请先登录")
 		return nil, nil, false
 	}
-	claims, err := ParseToken(token)
+	claims, err := auth.ParseToken(token)
 	if err != nil {
 		abortChat(c, http.StatusUnauthorized, "未登录或登录已过期")
 		return nil, nil, false

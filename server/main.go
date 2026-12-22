@@ -2,16 +2,16 @@
 package main
 
 import (
-	"blog/ai"
-	"blog/chat"
 	"blog/config"
-	"blog/cyberdebate"
 	"blog/dao"
 	"blog/dao/model"
+	"blog/handler/ai"
+	"blog/handler/chat"
+	"blog/handler/comment"
+	siteconfig "blog/handler/config"
+	"blog/handler/cyberdebate"
 	"blog/middleware"
 	"blog/router"
-	"blog/siteconfig"
-	"blog/worker"
 	"context"
 	"errors"
 	"fmt"
@@ -72,7 +72,7 @@ func main() {
 	// 评论审阅 worker 使用可取消的 context，服务关闭时一并停止。
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
-	worker.Start(workerCtx)
+	comment.Start(workerCtx)
 
 	// 启动聊天室核心服务（Hub 单 goroutine 循环）。
 	chat.InitService(config.GetChatConfig())
@@ -84,17 +84,8 @@ func main() {
 	// 头像等上传文件通过静态路由访问，文件保存在运行目录的 uploads 下。
 	r.Static("/uploads", "./uploads")
 
-	// 注册后台接口
-	router.RegisterAdmin(r)
-
-	// 注册前台接口
-	router.RegisterFront(r)
-
-	// 注册公共聊天室接口
-	router.RegisterChat(r)
-
-	// 注册赛博斗蛐蛐接口
-	router.RegisterCyberDebate(r)
+	// 按功能域注册全部 HTTP 路由
+	router.Register(r)
 
 	c := config.GetServerConfig()
 	addr := fmt.Sprintf("%s:%s", c.Host, c.Port)

@@ -2,6 +2,7 @@ package helper
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,4 +28,14 @@ func RemoveUploadFile(url string) {
 	if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
 		log.Printf("删除上传文件失败 path=%s: %v", full, err)
 	}
+}
+
+// DetectImageType 在 http.DetectContentType 的基础上补充 webp 识别。
+func DetectImageType(head []byte) string {
+	contentType := http.DetectContentType(head)
+	if contentType == "application/octet-stream" && len(head) >= 12 &&
+		string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP" {
+		return "image/webp"
+	}
+	return contentType
 }

@@ -1,36 +1,16 @@
 package middleware
 
 import (
-	"blog/chat"
-	"blog/config"
 	"blog/dao/auth"
+	"blog/handler/chat"
 	"blog/helper"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
 const bearerPrefix = "Bearer "
-
-// ParseToken 解析并校验 JWT（仅接受 HMAC 签名，防止 alg=none 伪造）。
-func ParseToken(raw string) (*auth.Claims, error) {
-	parsed, err := jwt.ParseWithClaims(strings.TrimSpace(raw), &auth.Claims{}, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, jwt.ErrSignatureInvalid
-		}
-		return []byte(config.GetJWTConfig().Secret), nil
-	})
-	if err != nil || !parsed.Valid {
-		return nil, jwt.ErrTokenInvalidClaims
-	}
-	claims, ok := parsed.Claims.(*auth.Claims)
-	if !ok {
-		return nil, jwt.ErrTokenInvalidClaims
-	}
-	return claims, nil
-}
 
 func bearerToken(c *gin.Context) string {
 	header := c.GetHeader("Authorization")
@@ -49,7 +29,7 @@ func AuthRequired(c *gin.Context) {
 		c.Abort()
 		return
 	}
-	claims, err := ParseToken(token)
+	claims, err := auth.ParseToken(token)
 	if err != nil {
 		helper.Error(c, http.StatusUnauthorized, "登录已过期，请重新登录")
 		c.Abort()
@@ -80,7 +60,7 @@ func OptionalAuth(c *gin.Context) {
 		c.Next()
 		return
 	}
-	if claims, err := ParseToken(token); err == nil {
+	if claims, err := auth.ParseToken(token); err == nil {
 		// 封禁或令牌失效时按游客处理公开接口，不写入登录信息。
 		if status, _ := chat.CheckAuthState(claims.UID, claims.Ver); status == 0 {
 			auth.Set(c, auth.LoginInfo{
