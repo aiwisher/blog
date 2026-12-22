@@ -12,7 +12,14 @@ body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: #fff7fb;
+  color: #2a1b2e;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #ff6fa5;
+  color: #fff;
 }
 
 /* ---------- 登录页 ---------- */
@@ -23,11 +30,20 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  background: linear-gradient(135deg, #fff7fb 0%, #ffe6f1 100%);
 }
 
 .login-card {
   width: 100%;
   max-width: 380px;
+  border: 1px solid #f6d3e3;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(150, 65, 110, 0.12);
+}
+
+.login-card .n-card-header__main {
+  color: #2a1b2e;
+  font-weight: 600;
 }
 
 .captcha-row {
@@ -51,10 +67,10 @@ body {
   height: 34px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #e0e0e6;
-  border-radius: 3px;
+  border: 1px solid #f0c9dc;
+  border-radius: 4px;
   background: #fff;
-  color: #6b7280;
+  color: #8a7388;
   font-size: 12px;
   cursor: pointer;
 }
@@ -77,6 +93,10 @@ body {
   height: 100vh;
 }
 
+.admin-shell .n-layout-sider {
+  background: #241a2e !important;
+}
+
 .sider-brand {
   height: 56px;
   display: flex;
@@ -95,6 +115,14 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
+  background: #fff;
+  border-bottom: 1px solid #f6d3e3;
+  color: #2a1b2e;
+}
+
+.admin-header-title {
+  color: #2a1b2e;
+  font-weight: 600;
 }
 
 .admin-header-user {
@@ -112,6 +140,7 @@ body {
   padding: 12px 20px 0;
   overflow-x: auto;
   white-space: nowrap;
+  background: #fff7fb;
 }
 
 .admin-tab {
@@ -120,10 +149,10 @@ body {
   gap: 8px;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f0c9dc;
   border-radius: 6px;
   background: #fff;
-  color: #4b5563;
+  color: #5c455f;
   font-size: 13px;
   cursor: pointer;
   user-select: none;
@@ -131,14 +160,14 @@ body {
 }
 
 .admin-tab:hover {
-  color: #18a058;
-  border-color: #b8e0c8;
+  color: #dd4a86;
+  border-color: #ffb6d4;
 }
 
 .admin-tab.active {
-  color: #18a058;
-  border-color: #7ed0a1;
-  background: #f0faf4;
+  color: #dd4a86;
+  border-color: #ff8fbd;
+  background: #ffe2ee;
   font-weight: 500;
 }
 
@@ -149,16 +178,17 @@ body {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  color: #9ca3af;
+  color: #a185a2;
 }
 
 .admin-tab-close:hover {
-  background: #e5e7eb;
-  color: #374151;
+  background: #f9d7e6;
+  color: #2a1b2e;
 }
 
 .admin-content {
   padding: 20px;
+  background: #fff7fb;
 }
 
 .table-footer {
@@ -183,29 +213,40 @@ body {
   min-width: 118px;
   padding: 12px 16px;
   border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #eef2f6;
+  background: #fff;
+  border: 1px solid #f6d3e3;
 }
 
 .stat-label {
-  color: #6b7280;
+  color: #8a7388;
   font-size: 12px;
 }
 
 .stat-value {
   font-size: 22px;
   line-height: 1.2;
-  color: #1f2937;
+  color: #2a1b2e;
 }
 
 .stat-value.warning {
-  color: #d97706;
+  color: #b07a1f;
 }
 
 .stat-value.danger {
-  color: #dc2626;
+  color: #d9436b;
 }
 
 .stat-value.success {
-  color: #16a34a;
+  color: #dd4a86;
+}
+
+/* ---------- 侧边栏菜单选中态兜底 ---------- */
+
+.admin-shell .n-menu-item-content--selected::before {
+  background-color: rgba(255, 111, 165, 0.18) !important;
+}
+
+.admin-shell .n-menu-item-content--selected .n-menu-item-content-header,
+.admin-shell .n-menu-item-content--selected .n-menu-item-content__icon {
+  color: #ff9ac4 !important;
 }

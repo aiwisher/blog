@@ -938,7 +938,7 @@ onBeforeUnmount(() => {
 }
 
 .ai-cell-reason {
-  color: #6b7280;
+  color: #7a6078;
   font-size: 12px;
   line-height: 1.5;
   word-break: break-word;
@@ -950,7 +950,7 @@ onBeforeUnmount(() => {
 
 .review-target-label {
   margin: 0 0 6px;
-  color: #6b7280;
+  color: #7a6078;
   font-size: 12px;
 }
 
@@ -959,9 +959,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #eef2f6;
-  color: #1f2937;
+  background: #fff7fb;
+  border: 1px solid #f6d3e3;
+  color: #2a1b2e;
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -980,12 +980,12 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: #f0fdf4;
-  border: 1px solid #dcfce7;
+  background: #ffe2ee;
+  border: 1px solid #f6cfe0;
 }
 
 .batch-count {
-  color: #166534;
+  color: #dd4a86;
   font-size: 13px;
   font-weight: 600;
 }

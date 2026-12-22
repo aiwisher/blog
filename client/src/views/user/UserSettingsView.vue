@@ -671,14 +671,14 @@ onBeforeUnmount(() => {
 }
 
 .delete-btn {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: var(--danger);
+  border-color: var(--pixel-line);
   color: #fff;
 }
 
 .delete-btn:hover:not(:disabled) {
   background: #b91c1c;
-  border-color: #b91c1c;
+  border-color: var(--pixel-line);
 }
 
 .settings-title {
@@ -704,22 +704,25 @@ onBeforeUnmount(() => {
   width: 84px;
   height: 84px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: 8px;
 }
 
 .settings-avatar-img {
   object-fit: cover;
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 1px var(--border), 0 8px 20px rgba(15, 23, 42, 0.12);
+  border: 3px solid var(--pixel-line);
+  box-shadow: 3px 3px 0 var(--pixel-ink);
 }
 
 .settings-avatar-initial {
   display: grid;
   place-items: center;
-  background: linear-gradient(160deg, #e8f7f0, #c9ecdd);
+  border: 2px solid var(--pixel-line);
+  background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 30px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  box-shadow: 3px 3px 0 var(--pixel-ink);
 }
 
 .settings-avatar-actions {

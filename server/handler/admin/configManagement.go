@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"blog/cyberdebate"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
@@ -88,7 +89,7 @@ func (r configManagement) Create(c *gin.Context) {
 		return
 	}
 	if isBuiltinConfigName(name) {
-		helper.Error(c, 1, "ai. 与 site. 前缀为系统内置配置，请修改已有内置配置的值")
+		helper.Error(c, 1, "ai.、site. 与 cyber_debate. 前缀为系统内置配置，请修改已有内置配置的值")
 		return
 	}
 
@@ -164,6 +165,7 @@ func (r configManagement) Update(c *gin.Context) {
 		helper.Error(c, 1, "修改配置失败")
 		return
 	}
+	cyberdebate.HandleConfigChanged(name, value)
 	helper.Success(c, gin.H{"id": id}, "修改配置成功")
 }
 
@@ -223,9 +225,9 @@ func normalizeConfigInput(req configSaveReq) (string, string, string, string) {
 	return name, req.Value, groupName, ""
 }
 
-// isBuiltinConfigName 判断是否为系统内置配置（AI 审阅与站点配置），内置配置只允许修改值，不允许改名或删除。
+// isBuiltinConfigName 判断是否为系统内置配置（AI 审阅、赛博斗蛐蛐与站点配置），内置配置只允许修改值，不允许改名或删除。
 func isBuiltinConfigName(name string) bool {
-	return strings.HasPrefix(name, "ai.") || strings.HasPrefix(name, "site.")
+	return strings.HasPrefix(name, "ai.") || strings.HasPrefix(name, "site.") || strings.HasPrefix(name, "cyber_debate.")
 }
 
 // configNameExists 判断配置名是否已被占用（excludeID 用于修改时排除自己）。

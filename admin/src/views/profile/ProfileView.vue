@@ -222,7 +222,7 @@ onMounted(loadProfile);
 .profile-avatar {
   flex-shrink: 0;
   border: 3px solid #fff;
-  box-shadow: 0 0 0 1px #e5e7eb, 0 10px 24px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 0 0 1px #f0c9dc, 0 10px 24px rgba(15, 23, 42, 0.12);
 }
 
 .profile-head-info {
@@ -246,13 +246,13 @@ onMounted(loadProfile);
 
 .profile-meta {
   margin: 4px 0 0;
-  color: #6b7280;
+  color: #7a6078;
   font-size: 13px;
 }
 
 .profile-signature {
   margin: 8px 0 0;
-  color: #374151;
+  color: #3a2a3e;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -270,7 +270,7 @@ onMounted(loadProfile);
 
 .profile-text {
   margin: 0;
-  color: #374151;
+  color: #3a2a3e;
   font-size: 14px;
   line-height: 1.85;
   white-space: pre-line;
@@ -278,12 +278,12 @@ onMounted(loadProfile);
 
 .profile-empty {
   margin: 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 13px;
 }
 
 .profile-link {
-  color: #0e7f5a;
+  color: #dd4a86;
   font-size: 14px;
   text-decoration: none;
   word-break: break-all;
@@ -305,7 +305,7 @@ onMounted(loadProfile);
   justify-content: space-between;
   gap: 14px;
   padding: 10px 14px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f0c9dc;
   border-radius: 10px;
   color: inherit;
   text-decoration: none;
@@ -319,7 +319,7 @@ onMounted(loadProfile);
 .profile-social-url {
   max-width: 62%;
   overflow: hidden;
-  color: #6b7280;
+  color: #7a6078;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -342,15 +342,15 @@ onMounted(loadProfile);
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f0c9dc;
   border-radius: 8px;
   color: inherit;
   text-decoration: none;
 }
 
 .profile-pinned-item:hover {
-  border-color: #cdece0;
-  background: #f0faf5;
+  border-color: #ffb6d4;
+  background: #ffeef6;
 }
 
 .profile-pinned-no {
@@ -359,8 +359,8 @@ onMounted(loadProfile);
   display: grid;
   place-items: center;
   border-radius: 6px;
-  background: #e8f7f0;
-  color: #0e7f5a;
+  background: #ffe2ee;
+  color: #dd4a86;
   font-size: 12px;
   font-weight: 700;
 }
@@ -374,7 +374,7 @@ onMounted(loadProfile);
 }
 
 .profile-pinned-meta {
-  color: #6b7280;
+  color: #7a6078;
   font-size: 12px;
 }
 

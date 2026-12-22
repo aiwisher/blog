@@ -5,6 +5,7 @@ import (
 	"blog/ai"
 	"blog/chat"
 	"blog/config"
+	"blog/cyberdebate"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/middleware"
@@ -51,11 +52,19 @@ func main() {
 		&model.ChatAuditLog{},
 		&model.ChatModerationLog{},
 		&model.ChatSetting{},
+		&model.CyberDebate{},
+		&model.CyberDebateMessage{},
 	); err != nil {
 		panic(err)
 	}
+	if err := cyberdebate.RecoverStaleRuns(); err != nil {
+		log.Printf("恢复赛博斗蛐蛐中断比赛失败: %v", err)
+	}
 	if err := ai.EnsureDefaults(); err != nil {
 		log.Printf("初始化 AI 审阅默认配置失败: %v", err)
+	}
+	if err := cyberdebate.EnsureDefaults(); err != nil {
+		log.Printf("初始化赛博斗蛐蛐默认配置失败: %v", err)
 	}
 	if err := siteconfig.EnsureDefaults(); err != nil {
 		log.Printf("初始化站点默认配置失败: %v", err)
@@ -84,6 +93,9 @@ func main() {
 	// 注册公共聊天室接口
 	router.RegisterChat(r)
 
+	// 注册赛博斗蛐蛐接口
+	router.RegisterCyberDebate(r)
+
 	c := config.GetServerConfig()
 	addr := fmt.Sprintf("%s:%s", c.Host, c.Port)
 	srv := &http.Server{
@@ -105,6 +117,7 @@ func main() {
 	<-quit
 	log.Println("正在关闭服务...")
 	cancelWorker()
+	cyberdebate.DefaultService().Shutdown()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

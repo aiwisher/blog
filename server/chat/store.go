@@ -35,6 +35,7 @@ var (
 type User struct {
 	ID             int64
 	Nickname       string
+	Avatar         string
 	Role           int32
 	TokenVersion   int
 	RealNameStatus int8
@@ -71,6 +72,7 @@ type StoredMessage struct {
 	ID              int64
 	UserID          int64
 	Username        string
+	Avatar          string
 	Content         string
 	ReplyToID       int64
 	ReplyToUsername string
@@ -122,6 +124,11 @@ func LoadUserState(uid int64) (*User, error) {
 		return nil, err
 	}
 
+	var profile model.UserProfile
+	if err := dao.Db.Select("avatar").Where("user_id = ?", uid).First(&profile).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
 	var st model.ChatUserState
 	err := dao.Db.Where("user_id = ?", uid).First(&st).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -134,6 +141,7 @@ func LoadUserState(uid int64) (*User, error) {
 	user := &User{
 		ID:             u.ID,
 		Nickname:       u.Nickname,
+		Avatar:         profile.Avatar,
 		Role:           u.Role,
 		TokenVersion:   st.TokenVersion,
 		RealNameStatus: st.RealNameStatus,
@@ -309,6 +317,7 @@ func SaveMessage(user *User, clientMsgID, content, ipRegion string, reply *Reply
 		ID:              record.ID,
 		UserID:          user.ID,
 		Username:        user.Nickname,
+		Avatar:          user.Avatar,
 		Content:         record.Content,
 		ReplyToID:       record.ReplyToID,
 		ReplyToUsername: record.ReplyToUser,
@@ -322,6 +331,7 @@ type messageRow struct {
 	ID              int64     `gorm:"column:id"`
 	UserID          int64     `gorm:"column:user_id"`
 	Username        string    `gorm:"column:username"`
+	Avatar          string    `gorm:"column:avatar"`
 	Content         string    `gorm:"column:content"`
 	ReplyToID       int64     `gorm:"column:reply_to_id"`
 	ReplyToUsername string    `gorm:"column:reply_to_username"`
@@ -333,9 +343,11 @@ type messageRow struct {
 func queryMessages(baseQuery func(*gorm.DB) *gorm.DB, order string, limit int) ([]StoredMessage, error) {
 	var rows []messageRow
 	query := dao.Db.Table("chat_messages AS m").
-		Select("m.id, m.user_id, COALESCE(NULLIF(u.nickname, ''), '已注销用户') AS username, m.content, "+
+		Select("m.id, m.user_id, COALESCE(NULLIF(u.nickname, ''), '已注销用户') AS username, "+
+			"COALESCE(p.avatar, '') AS avatar, m.content, "+
 			"m.reply_to_id, m.reply_to_username, m.reply_to_content, m.ip_region, m.created_at").
 		Joins("LEFT JOIN `user` AS u ON u.id = m.user_id").
+		Joins("LEFT JOIN user_profile AS p ON p.user_id = m.user_id").
 		Where("m.status = ?", model.ChatMessageStatusNormal)
 	query = baseQuery(query)
 	if err := query.Order(order).Limit(limit).Scan(&rows).Error; err != nil {
@@ -347,6 +359,7 @@ func queryMessages(baseQuery func(*gorm.DB) *gorm.DB, order string, limit int) (
 			ID:              row.ID,
 			UserID:          row.UserID,
 			Username:        row.Username,
+			Avatar:          row.Avatar,
 			Content:         row.Content,
 			ReplyToID:       row.ReplyToID,
 			ReplyToUsername: row.ReplyToUsername,

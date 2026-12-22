@@ -7,6 +7,8 @@ import ForgotPasswordView from "../views/auth/ForgotPasswordView.vue";
 import RankingView from "../views/article/RankingView.vue";
 import UserSettingsView from "../views/user/UserSettingsView.vue";
 import ChatRoomView from "../views/chat/ChatRoomView.vue";
+import CyberDebateView from "../views/arena/CyberDebateView.vue";
+import CyberDebateArenaView from "../views/arena/CyberDebateArenaView.vue";
 import LegalView from "../views/legal/LegalView.vue";
 
 const router = createRouter({
@@ -21,6 +23,12 @@ const router = createRouter({
       component: ForgotPasswordView,
     },
     { path: "/ranking", name: "ranking", component: RankingView },
+    { path: "/arena", name: "arena", component: CyberDebateView },
+    {
+      path: "/arena/:id",
+      name: "arena-debate",
+      component: CyberDebateArenaView,
+    },
     {
       path: "/chat",
       name: "chat",

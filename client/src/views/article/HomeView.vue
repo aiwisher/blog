@@ -2,6 +2,8 @@
 import { computed, inject, onMounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ArticleCard from "../../components/ArticleCard.vue";
+import PixelIcon from "../../components/PixelIcon.vue";
+import PixelMascot from "../../components/PixelMascot.vue";
 import { fetchArticles, fetchPinnedArticles } from "../../api/article";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
@@ -13,6 +15,7 @@ const site = inject("site", { categories: [], tags: [] });
 const account = inject("account", { profile: null });
 
 const articles = ref([]);
+const mascotSleeping = ref(false);
 const total = ref(0);
 const page = ref(1);
 const loading = ref(false);
@@ -153,7 +156,72 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="container layout">
+  <main class="container home-main">
+    <section class="pixel-hero" aria-label="像素小屋欢迎区">
+      <div class="hero-copy">
+        <h1 class="hero-title">
+          <span>{{ siteConfig.title }}</span>
+          <PixelIcon class="hero-sparkle" name="sparkle" :size="30" />
+        </h1>
+        <p class="hero-tagline">{{ siteConfig.subtitle }}</p>
+        <p class="hero-desc">
+          这里收集代码、踩坑记录和一些中二幻想。把热可可放在桌边，在像素小屋里慢慢逛，顺便逗一逗 AI 蛐蛐。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary hero-btn" href="#article-list">开始阅读</a>
+          <RouterLink class="btn hero-btn" :to="{ name: 'arena' }">赛博斗蛐蛐</RouterLink>
+          <RouterLink class="btn hero-btn" :to="{ name: 'chat' }">聊天室</RouterLink>
+        </div>
+        <div class="hero-stats" aria-label="站点数据">
+          <span class="hero-stat"><strong>{{ profileStats.articles }}</strong> 篇文章</span>
+          <span class="hero-stat"><strong>{{ profileStats.tags }}</strong> 个标签</span>
+          <span class="hero-stat hero-stat-live"><i></i> 今日营业中</span>
+        </div>
+      </div>
+
+      <div class="hero-scene">
+        <div class="scene-window">
+          <div class="scene-hud">
+            <span class="scene-hud-status"><i></i> PLAYER ONLINE</span>
+            <span>SAKURA ROOM · 01</span>
+          </div>
+          <div class="scene-sky">
+            <span class="scene-sun" aria-hidden="true"></span>
+            <span class="scene-cloud scene-cloud-a" aria-hidden="true"></span>
+            <span class="scene-cloud scene-cloud-b" aria-hidden="true"></span>
+            <span class="scene-stars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="pixel-meteor pm-1" aria-hidden="true"></span>
+            <span class="pixel-meteor pm-2" aria-hidden="true"></span>
+            <span class="pixel-meteor pm-3" aria-hidden="true"></span>
+            <span class="pixel-cross pc-1" aria-hidden="true"></span>
+            <span class="pixel-cross pc-2" aria-hidden="true"></span>
+            <span class="pixel-cross pc-3" aria-hidden="true"></span>
+            <span class="pixel-cross pc-4" aria-hidden="true"></span>
+            <span class="pixel-dust pd-1" aria-hidden="true"></span>
+            <span class="pixel-dust pd-2" aria-hidden="true"></span>
+            <span class="pixel-dust pd-3" aria-hidden="true"></span>
+            <span class="pixel-dust pd-4" aria-hidden="true"></span>
+            <span class="scene-blossom sb-1" aria-hidden="true"></span>
+            <span class="scene-blossom sb-2" aria-hidden="true"></span>
+            <span class="scene-blossom sb-3" aria-hidden="true"></span>
+            <div class="scene-mascot">
+              <PixelMascot :size="164" @sleep-change="mascotSleeping = $event" />
+            </div>
+            <div class="scene-bubble">
+              <template v-if="mascotSleeping">
+                呼噜呼噜…恶魔叮睡着啦！<br />摸摸头叫醒它吧。
+              </template>
+              <template v-else>
+                恶魔叮来守店啦！<br />今天也要元气满满地写代码呀！
+              </template>
+            </div>
+            <div class="scene-ground" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="article-list" class="layout">
     <section class="content">
       <div v-if="hasFilter" class="filter-bar">
         <span class="filter-label">当前筛选：</span>
@@ -385,5 +453,399 @@ onMounted(() => {
         </template>
       </section>
     </aside>
+    </div>
   </main>
 </template>
+
+<style scoped>
+.home-main {
+  padding-top: 26px;
+}
+
+.pixel-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  gap: 28px;
+  align-items: center;
+  padding: 34px 34px 32px;
+  border: 2px solid var(--pixel-line);
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(255, 236, 246, 0.9)),
+    var(--card-bg);
+  box-shadow: 8px 8px 0 var(--pixel-ink);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .pixel-hero {
+  background:
+    linear-gradient(135deg, rgba(38, 28, 52, 0.92), rgba(26, 20, 34, 0.95)),
+    var(--card-bg);
+}
+
+.pixel-hero::before,
+.pixel-hero::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--accent-2);
+  pointer-events: none;
+}
+
+.pixel-hero::before {
+  top: 10px;
+  left: 10px;
+  box-shadow: 14px 0 var(--accent-2), 0 14px var(--accent-2);
+}
+
+.pixel-hero::after {
+  right: 10px;
+  bottom: 10px;
+  box-shadow: -14px 0 var(--accent-2), 0 -14px var(--accent-2);
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5vw, 56px);
+  line-height: 1.15;
+}
+
+.hero-sparkle {
+  color: var(--star);
+  filter: drop-shadow(2px 2px 0 var(--pixel-ink));
+  animation: twinkle 2.8s steps(2) infinite;
+}
+
+.hero-tagline {
+  margin: 0 0 12px;
+  color: var(--accent-strong);
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2vw, 23px);
+}
+
+.hero-desc {
+  max-width: 48ch;
+  margin: 0 0 20px;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.hero-btn {
+  text-decoration: none;
+  padding: 9px 18px;
+}
+
+.hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hero-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.hero-stat strong {
+  color: var(--accent-strong);
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+
+.hero-stat-live i {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  box-shadow: 2px 0 0 var(--accent-2);
+  animation: twinkle 1.6s steps(2) infinite;
+}
+
+.hero-scene {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.scene-window {
+  width: 100%;
+  max-width: 460px;
+  border: 2px solid var(--pixel-line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 6px 6px 0 var(--pixel-ink);
+  overflow: hidden;
+}
+
+.scene-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 2px solid var(--pixel-line);
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  letter-spacing: 0.04em;
+}
+
+.scene-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scene-hud-status i {
+  width: 6px;
+  height: 6px;
+  background: #fff;
+  animation: twinkle 1.4s steps(2) infinite;
+}
+
+.scene-sky {
+  position: relative;
+  height: 270px;
+  background:
+    linear-gradient(180deg, #ffd6ea 0%, #ffeaf4 58%, #fff7fb 100%);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .scene-sky {
+  background: linear-gradient(180deg, #2a1838 0%, #3d2147 48%, #24172f 100%);
+}
+
+.scene-sun {
+  position: absolute;
+  top: 26px;
+  right: 34px;
+  width: 34px;
+  height: 34px;
+  background: var(--star);
+  box-shadow:
+    0 -6px 0 -2px var(--star),
+    0 6px 0 -2px var(--star),
+    -6px 0 0 -2px var(--star),
+    6px 0 0 -2px var(--star),
+    4px 4px 0 rgba(38, 24, 41, 0.16);
+}
+
+[data-theme="dark"] .scene-sun {
+  background: #fff0c2;
+  box-shadow:
+    0 -6px 0 -2px #fff0c2,
+    0 6px 0 -2px #fff0c2,
+    -6px 0 0 -2px #fff0c2,
+    6px 0 0 -2px #fff0c2,
+    0 0 18px rgba(255, 240, 194, 0.55);
+}
+
+.scene-cloud {
+  position: absolute;
+  height: 12px;
+  background: #fff;
+  opacity: 0.9;
+  box-shadow:
+    12px -8px 0 0 #fff,
+    24px -4px 0 0 #fff,
+    36px 0 0 0 #fff,
+    12px 4px 0 0 #fff,
+    24px 4px 0 0 #fff;
+}
+
+[data-theme="dark"] .scene-cloud {
+  background: #4a3060;
+  opacity: 0.65;
+  box-shadow:
+    12px -8px 0 0 #4a3060,
+    24px -4px 0 0 #4a3060,
+    36px 0 0 0 #4a3060,
+    12px 4px 0 0 #4a3060,
+    24px 4px 0 0 #4a3060;
+}
+
+.scene-cloud-a {
+  top: 34px;
+  left: 34px;
+}
+
+.scene-cloud-b {
+  top: 66px;
+  left: 150px;
+  transform: scale(0.7);
+  opacity: 0.75;
+}
+
+.scene-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.scene-stars i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--star);
+  animation: twinkle 2.6s steps(2) infinite;
+}
+
+.scene-stars i:nth-child(1) { top: 18px; left: 120px; }
+.scene-stars i:nth-child(2) { top: 46px; left: 210px; animation-delay: 0.6s; }
+.scene-stars i:nth-child(3) { top: 92px; left: 46px; animation-delay: 1.2s; width: 3px; height: 3px; }
+.scene-stars i:nth-child(4) { top: 110px; right: 84px; animation-delay: 0.3s; width: 3px; height: 3px; }
+
+.scene-blossom {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 62% 36%, 100% 36%, 70% 58%, 82% 100%, 50% 76%, 18% 100%, 30% 58%, 0 36%, 38% 36%);
+  animation: twinkle 3s steps(2) infinite;
+}
+
+.sb-1 { top: 20px; left: 34px; }
+.sb-2 { top: 42px; left: 66px; animation-delay: 0.8s; transform: scale(0.85); }
+.sb-3 { top: 12px; left: 88px; animation-delay: 1.5s; transform: scale(1.1); }
+
+.scene-mascot {
+  position: absolute;
+  left: 33%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.scene-bubble {
+  position: absolute;
+  right: 10px;
+  top: 82px;
+  z-index: 3;
+  max-width: 142px;
+  padding: 8px 10px;
+  border: 2px solid var(--pixel-line);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.65;
+  box-shadow: 3px 3px 0 var(--pixel-ink);
+}
+
+.scene-bubble::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  bottom: 12px;
+  width: 8px;
+  height: 8px;
+  background: var(--card-bg);
+  border-left: 2px solid var(--pixel-line);
+  border-bottom: 2px solid var(--pixel-line);
+}
+
+.scene-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34px;
+  background: var(--accent-soft);
+  border-top: 2px solid var(--pixel-line);
+}
+
+[data-theme="dark"] .scene-ground {
+  background: #24172f;
+}
+
+#article-list {
+  scroll-margin-top: 92px;
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 980px) {
+  .pixel-hero {
+    grid-template-columns: 1fr;
+    padding: 26px 22px 24px;
+  }
+
+  .hero-scene {
+    margin-top: 4px;
+  }
+
+  .scene-window {
+    max-width: 430px;
+  }
+}
+
+@media (max-width: 560px) {
+  .pixel-hero {
+    padding: 22px 16px 20px;
+    box-shadow: 5px 5px 0 var(--pixel-ink);
+  }
+
+  .hero-actions .hero-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
+  .scene-sky {
+    height: 268px;
+  }
+
+  .scene-mascot {
+    left: 31%;
+    transform: translateX(-50%) scale(0.82);
+    transform-origin: bottom center;
+  }
+
+  .scene-bubble {
+    top: 12px;
+    right: 8px;
+    max-width: 176px;
+    font-size: 10.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-sparkle,
+  .hero-stat-live i,
+  .scene-hud-status i,
+  .scene-stars i,
+  .scene-blossom {
+    animation: none;
+  }
+}
+</style>

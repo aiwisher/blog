@@ -38,6 +38,7 @@ func Start(ctx context.Context) {
 		}
 		go defaultReviewWorker.scanLoop(ctx)
 		go storageCleanupLoop(ctx)
+		go cyberDebateDraftCleanupLoop(ctx)
 	})
 }
 

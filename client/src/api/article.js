@@ -34,6 +34,25 @@ export function fetchRankings() {
   return request("/get_viewsranking_list");
 }
 
+export async function fetchRandomArticle() {
+  const first = await fetchArticles(1, 1);
+  const firstList = Array.isArray(first?.List) ? first.List : [];
+  const total = Number(first?.Total ?? firstList.length);
+  if (total <= 0 || firstList.length === 0) {
+    throw new Error("还没有可以阅读的文章");
+  }
+  const index = Math.floor(Math.random() * total);
+  if (index === 0) {
+    return firstList[0];
+  }
+  const data = await fetchArticles(index + 1, 1);
+  const list = Array.isArray(data?.List) ? data.List : [];
+  if (list[0]) {
+    return list[0];
+  }
+  return firstList[0];
+}
+
 export function fetchSiteProfile() {
   return request("/get_profile");
 }

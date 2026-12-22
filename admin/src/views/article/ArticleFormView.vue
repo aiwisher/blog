@@ -554,7 +554,7 @@ onBeforeUnmount(() => {
 
 .tag-tip {
   margin: 6px 0 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 
@@ -571,32 +571,32 @@ onBeforeUnmount(() => {
 }
 
 .ai-assist-tip {
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 
 .content-tip {
   margin: 8px 0 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 
 .save-tip {
   margin: 0 0 12px;
-  color: #6b7280;
+  color: #7a6078;
   font-size: 12px;
 }
 
 .polish-hint {
   margin: 0 0 10px;
-  color: #4b5563;
+  color: #5c455f;
   font-size: 13px;
   line-height: 1.6;
 }
 
 .polish-tip {
   margin: 8px 0 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 </style>

@@ -9,6 +9,9 @@ import {
 } from "./api/article";
 import { logoutChat } from "./api/chat";
 import { loadSiteConfig, siteConfig } from "./utils/siteConfig";
+import PixelBackdrop from "./components/PixelBackdrop.vue";
+import PixelIcon from "./components/PixelIcon.vue";
+import ThemeToggle from "./components/ThemeToggle.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -195,19 +198,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <PixelBackdrop />
   <header class="site-header">
     <div class="container header-inner">
       <RouterLink class="brand" to="/">
-        <span class="brand-mark">G</span>
+        <span class="brand-mark"><PixelIcon name="cat" :size="22" /></span>
         <span class="brand-name">{{ siteConfig.title }}</span>
       </RouterLink>
 
       <form class="header-search" role="search" @submit.prevent="submitSearch">
         <button class="search-btn" type="submit" aria-label="搜索">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="11" cy="11" r="6.5" />
-            <path d="m16 16 4.2 4.2" />
-          </svg>
+          <PixelIcon name="search" :size="16" />
         </button>
         <input
           v-model="keyword"
@@ -219,11 +220,7 @@ onBeforeUnmount(() => {
 
       <nav class="header-nav">
         <RouterLink class="nav-link" to="/" aria-label="首页">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 10.5 12 3l9 7.5" />
-            <path d="M5.5 9.5V21h13V9.5" />
-            <path d="M9.5 21v-6h5v6" />
-          </svg>
+          <PixelIcon name="home" :size="16" />
           <span class="nav-text">首页</span>
         </RouterLink>
 
@@ -234,12 +231,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-open': openMenu === 'category' }"
             @click="toggleMenu('category')"
           >
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-              <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-              <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-              <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-            </svg>
+            <PixelIcon name="category" :size="16" />
             <span class="nav-text">分类</span>
             <svg class="caret-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />
@@ -271,10 +263,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-open': openMenu === 'tag' }"
             @click="toggleMenu('tag')"
           >
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3.5 11.2V4.5a1 1 0 0 1 1-1h6.7a1 1 0 0 1 .7.3l8.1 8.1a1 1 0 0 1 0 1.4l-6.7 6.7a1 1 0 0 1-1.4 0l-8.1-8.1a1 1 0 0 1-.3-.7Z" />
-              <circle cx="7.8" cy="7.8" r="1.2" />
-            </svg>
+            <PixelIcon name="tag" :size="16" />
             <span class="nav-text">标签</span>
           </button>
           <div v-if="openMenu === 'tag'" class="dropdown-panel dropdown-tags">
@@ -292,27 +281,23 @@ onBeforeUnmount(() => {
         </div>
 
         <RouterLink class="nav-link" to="/ranking" aria-label="排行榜">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 20h16" />
-            <rect x="5" y="11" width="3.6" height="6" rx="1" />
-            <rect x="10.2" y="7" width="3.6" height="10" rx="1" />
-            <rect x="15.4" y="4" width="3.6" height="13" rx="1" />
-          </svg>
+          <PixelIcon name="ranking" :size="16" />
           <span class="nav-text">排行榜</span>
         </RouterLink>
 
+        <RouterLink class="nav-link" to="/arena" aria-label="赛博斗蛐蛐">
+          <PixelIcon name="arena" :size="16" />
+          <span class="nav-text">赛博斗蛐蛐</span>
+        </RouterLink>
+
         <RouterLink class="nav-link" to="/chat" aria-label="聊天室">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M4 5.8A2.3 2.3 0 0 1 6.3 3.5h11.4A2.3 2.3 0 0 1 20 5.8v7.9a2.3 2.3 0 0 1-2.3 2.3H10l-4.6 4.1v-4.1h-.1A1.3 1.3 0 0 1 4 14.7Z"
-            />
-            <path d="M8.5 9.2h7M8.5 12.2h4.5" />
-          </svg>
+          <PixelIcon name="chat" :size="16" />
           <span class="nav-text">聊天室</span>
         </RouterLink>
       </nav>
 
       <div class="header-user">
+        <ThemeToggle />
         <template v-if="user">
           <a
             v-if="user.role === 1"

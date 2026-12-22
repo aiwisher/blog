@@ -90,9 +90,9 @@ watchEffect(() => {
 .legal-card {
   padding: 30px 36px 34px;
   background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: var(--shadow-sm);
+  border: 2px solid var(--pixel-line);
+  border-radius: 8px;
+  box-shadow: var(--pixel-shadow);
 }
 
 .legal-head {
@@ -113,9 +113,11 @@ watchEffect(() => {
 
 .legal-title {
   margin: 0;
-  font-size: 26px;
+  font-size: 28px;
   line-height: 1.3;
-  color: #111c2b;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 400;
 }
 
 .legal-dates {
@@ -127,10 +129,10 @@ watchEffect(() => {
 .legal-notice {
   margin: 18px 0 8px;
   padding: 12px 14px;
-  border: 1px solid #f0dfb5;
-  border-radius: 10px;
-  background: #fffaf0;
-  color: #805b12;
+  border: 2px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -141,9 +143,11 @@ watchEffect(() => {
 
 .legal-heading {
   margin: 24px 0 10px;
-  font-size: 17px;
+  font-size: 19px;
   line-height: 1.4;
-  color: #16202e;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 400;
 }
 
 .legal-paragraph {
@@ -197,7 +201,7 @@ watchEffect(() => {
 }
 
 .legal-table th {
-  background: #f8fafb;
+  background: var(--surface-2);
   color: var(--text);
   font-weight: 600;
   white-space: nowrap;

@@ -728,7 +728,7 @@ onBeforeUnmount(() => {
 .avatar-preview {
   flex-shrink: 0;
   border: 3px solid #fff;
-  box-shadow: 0 0 0 1px #e5e7eb, 0 8px 20px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 0 0 1px #f0c9dc, 0 8px 20px rgba(15, 23, 42, 0.1);
 }
 
 .avatar-actions {
@@ -754,12 +754,12 @@ onBeforeUnmount(() => {
 
 .field-hint {
   margin: 6px 0 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 
 .error-text {
-  color: #d03050;
+  color: #d9436b;
 }
 
 .pinned-selected {
@@ -774,7 +774,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f0c9dc;
   border-radius: 8px;
 }
 
@@ -784,8 +784,8 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   border-radius: 6px;
-  background: #e8f7f0;
-  color: #0e7f5a;
+  background: #ffe2ee;
+  color: #dd4a86;
   font-size: 12px;
   font-weight: 700;
 }
@@ -806,7 +806,7 @@ onBeforeUnmount(() => {
 .pinned-picker-panel {
   margin-top: 8px;
   padding: 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #f0c9dc;
   border-radius: 8px;
   background: #fff;
 }
@@ -844,7 +844,7 @@ onBeforeUnmount(() => {
 
 .picker-category:hover,
 .picker-article:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: #ffeef6;
 }
 
 .picker-category.is-sub {
@@ -853,7 +853,7 @@ onBeforeUnmount(() => {
 
 .picker-caret {
   width: 14px;
-  color: #6b7280;
+  color: #7a6078;
 }
 
 .picker-name {
@@ -862,14 +862,14 @@ onBeforeUnmount(() => {
 }
 
 .picker-count {
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 
 .picker-children {
   margin-left: 12px;
   padding-left: 8px;
-  border-left: 1px solid #e5e7eb;
+  border-left: 1px solid #f0c9dc;
 }
 
 .picker-article-title {
@@ -881,17 +881,17 @@ onBeforeUnmount(() => {
 }
 
 .picker-article-action {
-  color: #0e7f5a;
+  color: #dd4a86;
   font-size: 12px;
   white-space: nowrap;
 }
 
 .picker-article.is-pinned {
-  background: #f0faf5;
+  background: #ffeef6;
 }
 
 .picker-article.is-pinned .picker-article-action {
-  color: #6b7280;
+  color: #7a6078;
 }
 
 .picker-article:disabled {
@@ -905,8 +905,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid #f0f0f0;
-  color: #6b7280;
+  border-top: 1px solid #f6d3e3;
+  color: #7a6078;
   font-size: 12px;
 }
 

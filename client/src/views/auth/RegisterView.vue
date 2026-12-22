@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { fetchCaptcha, register, sendEmailCode } from "../../api/auth";
+import PixelIcon from "../../components/PixelIcon.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -199,7 +200,7 @@ onBeforeUnmount(() => {
   <main class="container login-wrap register-wrap">
     <div v-if="registered" class="login-card register-success">
       <div class="login-brand">
-        <span class="brand-mark">G</span>
+        <span class="brand-mark"><PixelIcon name="cat" :size="20" /></span>
         <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>注册成功</h2>
@@ -218,7 +219,7 @@ onBeforeUnmount(() => {
 
     <form v-else class="login-card" @submit.prevent="onSubmit">
       <div class="login-brand">
-        <span class="brand-mark">G</span>
+        <span class="brand-mark"><PixelIcon name="cat" :size="20" /></span>
         <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>注册</h2>

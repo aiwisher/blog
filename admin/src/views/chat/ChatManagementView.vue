@@ -1837,8 +1837,8 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #fff4f2;
-  color: #c0352c;
+  background: #fff0f4;
+  color: #d9436b;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -1862,7 +1862,7 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   border: 1px solid #eee;
   border-radius: 8px;
-  background: #fafafa;
+  background: #fff7fb;
 }
 
 .user-msg-meta {
@@ -1885,7 +1885,7 @@ onBeforeUnmount(() => {
 .user-comment-article {
   max-width: 240px;
   overflow: hidden;
-  color: #18a058;
+  color: #dd4a86;
   text-overflow: ellipsis;
   text-decoration: none;
   white-space: nowrap;

@@ -15,6 +15,9 @@ import {
   truncateRunes,
   validateMessageContent,
 } from "../../api/chat";
+import { fetchMyProfile } from "../../api/article";
+import PixelIcon from "../../components/PixelIcon.vue";
+import PixelMascot from "../../components/PixelMascot.vue";
 import { pageTitle } from "../../utils/siteConfig";
 
 const router = useRouter();
@@ -59,6 +62,7 @@ const myName = computed(() => {
   const name = typeof raw === "string" ? raw.trim() : "";
   return truncateRunes(name, 32) || "我";
 });
+const myAvatar = ref("");
 
 // connecting | connected | reconnecting | blocked
 const status = ref("connecting");
@@ -210,6 +214,13 @@ function formatTime(value) {
 function initialOf(name) {
   const first = Array.from(typeof name === "string" ? name : "")[0];
   return first ? first.toUpperCase() : "?";
+}
+
+function sanitizeAvatar(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value || value.length > 255) return "";
+  if (value.startsWith("/")) return value.startsWith("//") ? "" : value;
+  return /^https?:\/\//i.test(value) ? value : "";
 }
 
 function toPositiveInt(value) {
@@ -439,6 +450,7 @@ function confirmOwnMessage(msg, patch) {
   if (patch.id !== null) msg.id = patch.id;
   if (patch.createdAt) msg.createdAt = patch.createdAt;
   if (patch.ipRegion) msg.ipRegion = patch.ipRegion;
+  if (patch.avatar) msg.avatar = patch.avatar;
   if (patch.replyToId) {
     msg.replyToId = patch.replyToId;
     msg.replyToUsername = patch.replyToUsername;
@@ -489,6 +501,7 @@ function sendMessage() {
     id: null,
     userId: myId.value,
     username: myName.value,
+    avatar: myAvatar.value,
     content: checked.content,
     replyToId: quote ? quote.id : 0,
     replyToUsername: quote ? quote.username : "",
@@ -589,6 +602,7 @@ function handleLegacyText(data) {
     id: null,
     userId: 0,
     username: "访客",
+    avatar: "",
     content,
     createdAt: new Date().toISOString(),
     ipRegion: "",
@@ -608,6 +622,7 @@ function handleChatEvent(raw) {
   const serverId = toPositiveInt(raw.id);
   const userId = toPositiveInt(raw.user_id) || 0;
   const username = sanitizeText(raw.username, 32, "访客");
+  const avatar = sanitizeAvatar(raw.avatar);
   const createdAt = normalizeTime(raw.created_at);
   const ipRegion = sanitizeText(raw.ip_region, 32, "");
   const replyInfo = replyFieldsFrom(raw);
@@ -624,6 +639,7 @@ function handleChatEvent(raw) {
         id: serverId,
         createdAt,
         ipRegion,
+        avatar,
         ...replyInfo,
       });
       return;
@@ -647,6 +663,7 @@ function handleChatEvent(raw) {
         id: serverId,
         createdAt,
         ipRegion,
+        avatar,
         ...replyInfo,
       });
       return;
@@ -659,6 +676,7 @@ function handleChatEvent(raw) {
     id: serverId,
     userId,
     username,
+    avatar,
     content,
     ...replyInfo,
     createdAt,
@@ -690,6 +708,7 @@ function mergeHistoryMessages(rawList) {
       id: serverId,
       userId,
       username: sanitizeText(raw.username, 32, "访客"),
+      avatar: sanitizeAvatar(raw.avatar),
       content: checked.content,
       ...replyInfo,
       createdAt: normalizeTime(raw.created_at),
@@ -728,6 +747,7 @@ function handleSyncEvent(rawList) {
       id: serverId,
       userId,
       username: sanitizeText(raw.username, 32, "访客"),
+      avatar: sanitizeAvatar(raw.avatar),
       content: checked.content,
       ...replyInfo,
       createdAt: normalizeTime(raw.created_at),
@@ -1141,6 +1161,13 @@ onMounted(() => {
     nowTick.value = Date.now();
   }, 1000);
   window.addEventListener("online", onWindowOnline);
+  fetchMyProfile()
+    .then((data) => {
+      myAvatar.value = sanitizeAvatar(data?.avatar);
+    })
+    .catch(() => {
+      // 获取头像失败时保持首字母占位
+    });
   loadInitialHistory();
   connect();
 });
@@ -1171,7 +1198,10 @@ onBeforeUnmount(() => {
     <section class="chat-shell">
       <header class="chat-header">
         <div class="chat-title-group">
-          <h2 class="chat-title">公共聊天室</h2>
+          <h2 class="chat-title">
+            <PixelIcon class="chat-title-icon" name="chat" :size="18" />
+            公共聊天室
+          </h2>
           <p class="chat-sub">
             当前房间：公共大厅 · 请遵守
             <RouterLink to="/legal/community-convention" target="_blank">
@@ -1271,13 +1301,16 @@ onBeforeUnmount(() => {
             {{ historyNotice }}
           </p>
 
-          <p v-if="visibleMessages.length === 0" class="chat-empty">
-            {{
-              status === "connected"
-                ? "还没有消息，来打个招呼吧"
-                : "正在等待连接…"
-            }}
-          </p>
+          <div v-if="visibleMessages.length === 0" class="chat-empty">
+            <PixelMascot :size="84" />
+            <p>
+              {{
+                status === "connected"
+                  ? "还没有消息，来打个招呼吧"
+                  : "正在等待连接…"
+              }}
+            </p>
+          </div>
 
           <template v-for="msg in visibleMessages" :key="msg.key">
             <div v-if="msg.kind === 'system'" class="msg-system">
@@ -1286,7 +1319,16 @@ onBeforeUnmount(() => {
             </div>
             <div v-else class="msg-row" :class="{ 'is-self': msg.isSelf }">
               <span class="msg-avatar" aria-hidden="true">
-                {{ initialOf(msg.username) }}
+                <img
+                  v-if="msg.avatar"
+                  class="msg-avatar-img"
+                  :src="msg.avatar"
+                  alt=""
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  @error="msg.avatar = ''"
+                />
+                <template v-else>{{ initialOf(msg.username) }}</template>
               </span>
               <div class="msg-main">
                 <div class="msg-meta">
@@ -1810,10 +1852,18 @@ onBeforeUnmount(() => {
   width: 34px;
   height: 34px;
   border-radius: 11px;
+  overflow: hidden;
   background: #e3ebf5;
   color: #3f5b7a;
   font-size: 14px;
   font-weight: 700;
+}
+
+.msg-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .msg-row.is-self .msg-avatar {
@@ -2339,6 +2389,396 @@ onBeforeUnmount(() => {
 
   .chat-note {
     padding: 9px 12px 12px;
+  }
+}
+
+/* ---------- 樱粉像素主题覆盖 ---------- */
+
+.chat-main {
+  padding-top: 26px;
+}
+
+.chat-shell {
+  background: var(--card-bg);
+  border: 2px solid var(--pixel-line);
+  border-radius: 8px;
+  box-shadow: 6px 6px 0 var(--pixel-ink);
+}
+
+.chat-header {
+  border-bottom: 2px dashed var(--border);
+  background: linear-gradient(180deg, var(--accent-soft), transparent);
+}
+
+.chat-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 400;
+}
+
+.chat-title-icon {
+  color: var(--accent-strong);
+}
+
+.chat-sub {
+  color: var(--text-secondary);
+}
+
+.chat-sub a {
+  color: var(--accent-strong);
+}
+
+.status-pill,
+.count-pill {
+  border-radius: 4px;
+  border: 2px solid var(--pixel-line);
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  letter-spacing: 0.03em;
+  box-shadow: 2px 2px 0 var(--pixel-shadow-soft);
+}
+
+.status-pill {
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.status-pill.is-online {
+  background: var(--accent);
+  border-color: var(--pixel-line);
+  color: #fff;
+}
+
+.status-pill.is-connecting,
+.status-pill.is-reconnecting {
+  background: var(--star);
+  color: #5d3a00;
+}
+
+.status-pill.is-danger,
+.status-pill.is-offline {
+  background: #ffe0e6;
+  color: var(--danger);
+}
+
+[data-theme="dark"] .status-pill.is-danger,
+[data-theme="dark"] .status-pill.is-offline {
+  background: rgba(255, 123, 150, 0.16);
+}
+
+.count-pill {
+  background: var(--card-bg);
+  color: var(--text-secondary);
+}
+
+.chat-banner {
+  border-bottom: 2px dashed var(--border);
+  color: var(--text-secondary);
+}
+
+.chat-banner.is-warn {
+  background: rgba(255, 214, 107, 0.24);
+  color: #8a5a00;
+}
+
+[data-theme="dark"] .chat-banner.is-warn {
+  background: rgba(255, 224, 138, 0.1);
+  color: var(--star);
+}
+
+.chat-banner.is-danger {
+  background: rgba(217, 67, 107, 0.1);
+  color: var(--danger);
+}
+
+.chat-banner.is-info {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.banner-btn {
+  border-radius: 4px;
+  border-width: 2px;
+}
+
+.chat-list {
+  background:
+    radial-gradient(circle at 10% 10%, rgba(255, 143, 189, 0.12), transparent 46%),
+    var(--surface-2);
+}
+
+[data-theme="dark"] .chat-list {
+  background:
+    radial-gradient(circle at 10% 10%, rgba(255, 143, 189, 0.09), transparent 46%),
+    #15101c;
+}
+
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-tertiary);
+}
+
+.chat-empty p {
+  margin: 0;
+}
+
+.chat-empty :deep(.pixel-mascot) {
+  opacity: 0.92;
+}
+
+.history-btn,
+.history-tip {
+  border: 2px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+}
+
+.history-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.history-tip {
+  border-style: dashed;
+  color: var(--text-tertiary);
+}
+
+.msg-system {
+  border-radius: 4px;
+  background: rgba(38, 24, 41, 0.06);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .msg-system {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.msg-system time {
+  color: var(--text-tertiary);
+}
+
+.msg-avatar {
+  border-radius: 6px;
+  border: 2px solid var(--pixel-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  box-shadow: 2px 2px 0 var(--pixel-shadow-soft);
+}
+
+.msg-row.is-self .msg-avatar {
+  background: var(--accent);
+  color: #fff;
+}
+
+.msg-name {
+  color: var(--text);
+}
+
+.msg-tag,
+.msg-region {
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.msg-time {
+  color: var(--text-tertiary);
+}
+
+.msg-bubble {
+  border: 2px solid var(--border-strong);
+  border-radius: 2px 10px 10px 10px;
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 2px 2px 0 var(--pixel-shadow-soft);
+}
+
+.msg-row.is-self .msg-bubble {
+  border: 2px solid var(--pixel-line);
+  border-radius: 10px 2px 10px 10px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 2px 2px 0 var(--pixel-ink);
+}
+
+.msg-quote {
+  border: 0;
+  border-left: 0;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+}
+
+.msg-row.is-self .msg-quote {
+  border: 0;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.msg-action {
+  color: var(--text-tertiary);
+}
+
+.msg-action:hover:not(:disabled) {
+  color: var(--accent-strong);
+}
+
+.msg-row.is-self .msg-action {
+  color: var(--text-tertiary);
+}
+
+.to-bottom {
+  border: 2px solid var(--pixel-line);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--accent-strong);
+  box-shadow: 2px 2px 0 var(--pixel-ink);
+}
+
+.chat-alert {
+  border-top: 2px dashed var(--border-strong);
+  background: rgba(217, 67, 107, 0.08);
+  color: var(--danger);
+}
+
+.composer-quote {
+  border-top: 2px dashed var(--border);
+  background: var(--accent-soft);
+}
+
+.composer-quote-label {
+  color: var(--accent-strong);
+}
+
+.composer-quote-text {
+  color: var(--text-secondary);
+}
+
+.composer-quote-close,
+.alert-close {
+  color: var(--text-tertiary);
+}
+
+.chat-composer {
+  border-top: 2px dashed var(--border);
+  background: var(--card-bg);
+}
+
+.composer-input {
+  border: 2px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.composer-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.composer-input:focus {
+  border-color: var(--accent);
+  background: var(--card-bg);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.composer-count {
+  color: var(--text-tertiary);
+}
+
+.composer-send {
+  border-radius: 6px;
+  padding: 8px 20px;
+}
+
+.chat-note {
+  border-top: 2px dashed var(--border);
+  color: var(--text-tertiary);
+}
+
+.chat-note a {
+  color: var(--accent-strong);
+}
+
+.chat-card {
+  border: 2px solid var(--pixel-line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 4px 4px 0 var(--pixel-ink);
+}
+
+.shield-btn {
+  border-radius: 6px;
+}
+
+.shield-btn.is-active {
+  border-color: var(--pixel-line);
+  background: var(--accent);
+  color: #fff;
+}
+
+.aside-tip {
+  color: var(--text-tertiary);
+}
+
+.aside-list,
+.aside-links {
+  color: var(--text-secondary);
+}
+
+.aside-links a {
+  color: var(--accent-strong);
+}
+
+.report-mask {
+  background: var(--scrim);
+}
+
+.report-dialog {
+  border: 2px solid var(--pixel-line);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 6px 6px 0 var(--pixel-ink);
+}
+
+.report-title {
+  color: var(--text);
+  font-family: var(--font-display);
+}
+
+.report-label {
+  color: var(--text-secondary);
+}
+
+.report-preview,
+.report-textarea {
+  border: 2px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.report-textarea:focus {
+  border-color: var(--accent);
+  background: var(--card-bg);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.report-actions .btn {
+  border-radius: 6px;
+}
+
+@media (max-width: 600px) {
+  .chat-title {
+    font-size: 20px;
   }
 }
 </style>

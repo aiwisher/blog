@@ -6,6 +6,7 @@ import {
   resetPassword,
   sendResetPasswordCode,
 } from "../../api/auth";
+import PixelIcon from "../../components/PixelIcon.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -174,7 +175,7 @@ onBeforeUnmount(() => {
   <main class="container login-wrap">
     <div v-if="resetDone" class="login-card register-success">
       <div class="login-brand">
-        <span class="brand-mark">G</span>
+        <span class="brand-mark"><PixelIcon name="cat" :size="20" /></span>
         <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>密码已重置</h2>
@@ -191,7 +192,7 @@ onBeforeUnmount(() => {
 
     <form v-else class="login-card" @submit.prevent="onSubmit">
       <div class="login-brand">
-        <span class="brand-mark">G</span>
+        <span class="brand-mark"><PixelIcon name="cat" :size="20" /></span>
         <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>找回密码</h2>

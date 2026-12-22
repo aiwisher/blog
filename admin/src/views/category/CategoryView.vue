@@ -375,7 +375,7 @@ onMounted(loadCategories);
 <style scoped>
 .form-hint {
   margin: 8px 0 0;
-  color: #9ca3af;
+  color: #a185a2;
   font-size: 12px;
 }
 </style>

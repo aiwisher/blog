@@ -21,6 +21,7 @@ type messageItem struct {
 	ID              int64  `json:"id"`
 	UserID          int64  `json:"user_id"`
 	Username        string `json:"username"`
+	Avatar          string `json:"avatar,omitempty"`
 	Content         string `json:"content"`
 	ReplyToID       int64  `json:"reply_to_id,omitempty"`
 	ReplyToUsername string `json:"reply_to_username,omitempty"`
@@ -67,6 +68,7 @@ func GetMessages(c *gin.Context) {
 			ID:              msg.ID,
 			UserID:          msg.UserID,
 			Username:        msg.Username,
+			Avatar:          msg.Avatar,
 			Content:         msg.Content,
 			ReplyToID:       msg.ReplyToID,
 			ReplyToUsername: msg.ReplyToUsername,
