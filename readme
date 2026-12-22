@@ -6,17 +6,14 @@
 # 终端 1：后端（必须在 server 目录下启动，.env 按当前工作目录加载）
 cd E:\blog\server && go run .
 
-# 终端 2：前台门户
-cd E:\blog\client && npm run dev
-
-# 终端 3：后台管理（管理员账号登录）
-cd E:\blog\admin && npm run dev
+# 终端 2：前端（前台 http://localhost:5173 ，后台 http://localhost:5173/admin）
+cd E:\blog\front && npm run dev
 ```
 
 ## 聊天室（Go 后端 + 前台）
 
 - 后端：集成在 `E:\blog\server` 的 Gin 服务中（`main.go` 启动时 AutoMigrate 创建 `chat_*` 表并注册 `router.RegisterChat`），需重启后端加载新路由。
-- 前台：顶部导航「聊天室」，路由 `/chat`（需登录）；默认同源连接 `/ws`（Vite 代理到 8008）和 `/api/*`，可用 `client/.env` 中 `VITE_CHAT_WS_URL` / `VITE_CHAT_API_URL` 覆盖，示例见 `client/.env.example`。
+- 前台：顶部导航「聊天室」，路由 `/chat`（需登录）；默认同源连接 `/ws`（Vite 代理到 8008）和 `/api/*`，可用 `front/.env` 中 `VITE_CHAT_WS_URL` / `VITE_CHAT_API_URL` 覆盖，示例见 `front/.env.example`。
 - 协议与接口：WebSocket 使用 `Sec-WebSocket-Protocol: chat, <JWT>`（兼容 `?token=` 调试），JSON 信封 `chat / sync / system / online / delete / recall / error`；HTTP 接口（外部经 `/api` 前缀）：`GET /api/messages`、`POST /api/messages/:id/recall`、`GET /api/chat/me`、`POST /api/reports`、`POST /api/logout`、`GET /ws?last_id=`、`POST /api/admin/mute|kick|ban`、`DELETE /api/admin/messages/:id`、`GET /api/admin/reports`、`POST /api/admin/reports/:id/handle`、`GET /healthz`。
 - 当前定位：本地学习演示（A 档），**不是**已满足公开运营合规要求的版本，不得直接公开部署。
 
@@ -30,7 +27,7 @@ cd E:\blog\admin && npm run dev
 - M6：`/healthz` 健康检查；`http.Server` 优雅关闭 + Hub 关闭帧；不记录密码与 token（WebSocket token 走子协议避免进入 URL 访问日志）。
 - 认证安全：无/篡改/过期 token 握手返回 HTTP 401 不升级；被封禁或 `token_version` 失效在升级后以 1008/4001 关闭；前端 `4001/1008/4003` 不自动重连，并在重连前调用 `/api/chat/me` 检查登录态。
 - 前台已实现：`textContent` 渲染（无 `innerHTML`）、历史分页、首次进入/重新进入聊天室加载最近 50 条消息（WS 首次连接同步补发 + `GET /api/messages`）、消息引用回复（保存被引用消息快照，原消息撤回/删除后引用内容自动更新）、本人消息 2 分钟内撤回并广播 `recall`、在线人数（按账号去重）、指数退避重连、禁言提示、一键防护/本地屏蔽、举报弹窗、协议与未成年人保护页面、注册年龄确认与同意勾选。
-- 后台聊天室管理（`admin` 的 `/chat`）：在线用户（账号去重/连接数/查看发言/禁言/踢下线/封禁）、全部用户（分页/搜索/状态筛选/查看发言/查看评论/封禁/解除封禁/禁言/解除禁言）、举报工单、消息管理、黑名单、禁言名单、全员禁言开关。
+- 后台聊天室管理（`/admin/chat`）：在线用户（账号去重/连接数/查看发言/禁言/踢下线/封禁）、全部用户（分页/搜索/状态筛选/查看发言/查看评论/封禁/解除封禁/禁言/解除禁言）、举报工单、消息管理、黑名单、禁言名单、全员禁言开关。
 - 测试：`go test ./chat/...` 与 `go test -race ./chat/...` 通过；端到端 42 项实测通过（握手鉴权、Origin、XSS 纯文本、敏感词、限流、重复消息、禁言/踢/封禁、举报处置、删除广播、历史分页、last_id 补发、登出失效、超大报文断开）。
 
 ### 仅演示 / 待补齐（依赖外部服务或合规手续）
