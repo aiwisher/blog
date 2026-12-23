@@ -2,7 +2,6 @@ package chat
 
 import (
 	api "blog/api/chat"
-	"blog/config"
 	"blog/dao"
 	"blog/dao/auth"
 	"blog/helper"
@@ -98,7 +97,7 @@ func (handler) GetMe(c *gin.Context) {
 		MutedUntil:      user.MutedUntil,
 		BannedForever:   user.BannedForever,
 		BannedUntil:     user.BannedUntil,
-		RequireRealName: LoadSettings().RequireRealName || config.GetChatConfig().RequireRealName,
+		RequireRealName: LoadSettings().RequireRealName,
 	}, "ok")
 }
 

@@ -1,7 +1,6 @@
 package comment
 
 import (
-	envconfig "blog/config"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
@@ -10,10 +9,13 @@ import (
 
 // 配置表 ai_review 分组中评论审阅相关键名。
 const (
-	aiConfigGroup            = "ai_review"
+	aiConfigGroup            = "comment"
+	aiCommonGroup            = "ai"
 	keyAIModel               = "ai.model"
 	keyAIBaseURL             = "ai.base_url"
 	keyAITimeoutSeconds      = "ai.timeout_seconds"
+	defaultAIModel           = "deepseek-chat"
+	defaultAIBaseURL         = "https://api.deepseek.com"
 	keyReviewPrompt          = "ai.review_prompt"
 	keyDailyMaxReviews       = "ai.daily_max_reviews"
 	keyRuleURLPattern        = "ai.rule_url_pattern"
@@ -111,11 +113,10 @@ func LoadAIReviewSettings() AIReviewSettings {
 
 // EnsureAIDefaults 确保 config 表存在评论 AI 审阅默认配置（含公共模型连接配置）。
 func EnsureAIDefaults() error {
-	envCfg := envconfig.GetAIConfig()
 	return dao.EnsureConfigDefaults([]model.Config{
-		{Name: keyAIModel, Value: envCfg.Model, GroupName: aiConfigGroup},
-		{Name: keyAIBaseURL, Value: envCfg.BaseURL, GroupName: aiConfigGroup},
-		{Name: keyAITimeoutSeconds, Value: strconv.Itoa(defaultTimeoutSeconds), GroupName: aiConfigGroup},
+		{Name: keyAIModel, Value: defaultAIModel, GroupName: aiCommonGroup},
+		{Name: keyAIBaseURL, Value: defaultAIBaseURL, GroupName: aiCommonGroup},
+		{Name: keyAITimeoutSeconds, Value: strconv.Itoa(defaultTimeoutSeconds), GroupName: aiCommonGroup},
 		{Name: keyReviewPrompt, Value: DefaultReviewPrompt, GroupName: aiConfigGroup},
 		{Name: keyDailyMaxReviews, Value: strconv.Itoa(defaultDailyMaxReviews), GroupName: aiConfigGroup},
 		{Name: keyRuleURLPattern, Value: defaultRuleURLPattern, GroupName: aiConfigGroup},

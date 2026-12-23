@@ -5,7 +5,7 @@ import (
 	"blog/dao/model"
 )
 
-const RateLimitConfigGroup = "rate_limit"
+const RateLimitConfigGroup = "cyber_debate"
 
 var defaultRateLimitConfigs = map[string]string{
 	"rate_limit.cyber_list":   "2,20",

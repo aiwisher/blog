@@ -26,6 +26,7 @@ const (
 	KeyRateBurst                = "chat.rate_burst"
 	KeyRequireRealName          = "chat.require_real_name"
 	KeyMaxConnectionsPerIP      = "chat.max_connections_per_ip"
+	KeyAllowedOrigins           = "chat.allowed_origins"
 	KeyLoginMaxFailures         = "chat.login_max_failures"
 	KeyLoginFailWindowMinutes   = "chat.login_fail_window_minutes"
 	KeyRegisterLimitPerHour     = "chat.register_limit_per_hour"
@@ -72,6 +73,7 @@ type Settings struct {
 	RateBurst             int
 	RequireRealName       bool
 	MaxConnectionsPerIP   int
+	AllowedOrigins        []string
 	LoginMaxFailures      int
 	LoginFailWindow       time.Duration
 	RegisterLimitPerHour  int
@@ -100,6 +102,7 @@ func defaultSettings() Settings {
 		RateBurst:             5,
 		RequireRealName:       false,
 		MaxConnectionsPerIP:   defaultMaxConnectionsPerIP,
+		AllowedOrigins:        []string{"http://localhost:5173", "http://127.0.0.1:5173"},
 		LoginMaxFailures:      defaultLoginMaxFailures,
 		LoginFailWindow:       defaultLoginFailWindow,
 		RegisterLimitPerHour:  defaultRegisterLimitPerHour,
@@ -136,6 +139,7 @@ func LoadSettings() Settings {
 	s.RateBurst = dao.ConfigInt(KeyRateBurst, s.RateBurst, 1, 10000)
 	s.RequireRealName = dao.ConfigBool(KeyRequireRealName, s.RequireRealName)
 	s.MaxConnectionsPerIP = dao.ConfigInt(KeyMaxConnectionsPerIP, s.MaxConnectionsPerIP, 1, 10000)
+	s.AllowedOrigins = dao.ConfigCSV(KeyAllowedOrigins, s.AllowedOrigins)
 	s.LoginMaxFailures = dao.ConfigInt(KeyLoginMaxFailures, s.LoginMaxFailures, 1, 1000)
 	s.LoginFailWindow = time.Duration(dao.ConfigInt(KeyLoginFailWindowMinutes, int(s.LoginFailWindow/time.Minute), 1, 1440)) * time.Minute
 	s.RegisterLimitPerHour = dao.ConfigInt(KeyRegisterLimitPerHour, s.RegisterLimitPerHour, 1, 100000)
@@ -167,6 +171,7 @@ func EnsureDefaults() error {
 		{Name: KeyRateBurst, Value: strconv.Itoa(s.RateBurst), GroupName: ConfigGroup},
 		{Name: KeyRequireRealName, Value: strconv.FormatBool(s.RequireRealName), GroupName: ConfigGroup},
 		{Name: KeyMaxConnectionsPerIP, Value: strconv.Itoa(s.MaxConnectionsPerIP), GroupName: ConfigGroup},
+		{Name: KeyAllowedOrigins, Value: strings.Join(s.AllowedOrigins, ","), GroupName: ConfigGroup},
 		{Name: KeyLoginMaxFailures, Value: strconv.Itoa(s.LoginMaxFailures), GroupName: ConfigGroup},
 		{Name: KeyLoginFailWindowMinutes, Value: strconv.Itoa(int(s.LoginFailWindow / time.Minute)), GroupName: ConfigGroup},
 		{Name: KeyRegisterLimitPerHour, Value: strconv.Itoa(s.RegisterLimitPerHour), GroupName: ConfigGroup},

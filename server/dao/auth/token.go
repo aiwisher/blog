@@ -13,7 +13,7 @@ func ParseToken(raw string) (*Claims, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, jwt.ErrSignatureInvalid
 		}
-		return []byte(config.GetJWTConfig().Secret), nil
+		return []byte(config.GetJWTSecret()), nil
 	})
 	if err != nil || !parsed.Valid {
 		return nil, jwt.ErrTokenInvalidClaims

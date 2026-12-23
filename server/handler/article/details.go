@@ -2,7 +2,6 @@ package article
 
 import (
 	api "blog/api/article"
-	"blog/config"
 	"blog/dao"
 	"blog/dao/auth"
 	"blog/dao/model"
@@ -106,7 +105,7 @@ func (frontHandler) GetDetails(c *gin.Context) {
 		return
 	}
 
-	site := config.GetSiteConfig()
+	site := siteconfig.Get()
 	link := buildArticleLink(site.FrontendURL, a.ID)
 	copyright := api.ArticleCopyright{
 		Author:     a.Author,

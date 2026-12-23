@@ -10,7 +10,7 @@ import (
 
 // 配置表 ai_review 分组中文章 AI 写作助手相关键名。
 const (
-	aiConfigGroup             = "ai_review"
+	aiConfigGroup             = "article"
 	keyArticleCompletePrompt  = "ai.article_complete_prompt"
 	keyArticlePolishPrompt    = "ai.article_polish_prompt"
 	keyArticleMaxTokens       = "ai.article_max_tokens"

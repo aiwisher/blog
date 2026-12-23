@@ -5,7 +5,7 @@ import (
 	"blog/dao/model"
 )
 
-const LegalConfigGroup = "legal"
+const LegalConfigGroup = ConfigGroup
 
 var legalConfigKeys = map[string]string{
 	"user-agreement":       "legal.user_agreement",

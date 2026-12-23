@@ -2,7 +2,6 @@ package account
 
 import (
 	api "blog/api/account"
-	"blog/config"
 	"blog/dao"
 	"blog/dao/model"
 	"blog/helper"
@@ -108,7 +107,7 @@ func emailCodeSubjectBody(purpose, code string) (string, string) {
 func deliverEmailCode(purpose, email, code string, deliver bool) (int, string, string) {
 	settings := LoadSettings()
 	expiresIn := int(settings.EmailCodeTTL.Seconds())
-	cfg := config.GetEmailConfig()
+	cfg := LoadEmailConfig()
 	devCode := ""
 	if cfg.DevMode {
 		devCode = code
@@ -282,7 +281,7 @@ func generateEmailCode() (string, error) {
 }
 
 // sendVerificationEmail 通过 SMTP 发送验证码邮件，465 端口走 SSL/TLS，其他端口走 STARTTLS。
-func sendVerificationEmail(cfg config.EmailConfig, to, subject, body string) error {
+func sendVerificationEmail(cfg EmailConfig, to, subject, body string) error {
 	if cfg.Host == "" || cfg.Username == "" || cfg.Password == "" || cfg.From == "" {
 		return errors.New("SMTP 配置不完整")
 	}

@@ -68,7 +68,8 @@ func (handler) Login(c *gin.Context) {
 		return
 	}
 
-	jc := config.GetJWTConfig()
+	jwtSecret := config.GetJWTSecret()
+	expireHours := JWTExpireHours()
 	now := time.Now()
 	claims := auth.Claims{
 		LoginInfo: auth.LoginInfo{
@@ -76,10 +77,10 @@ func (handler) Login(c *gin.Context) {
 			Role: u.Role,
 		},
 		Ver:       currentVer,
-		ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(jc.ExpireHours) * time.Hour)),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(expireHours) * time.Hour)),
 		IssuedAt:  jwt.NewNumericDate(now),
 	}
-	signedToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(jc.Secret))
+	signedToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(jwtSecret))
 	if err != nil {
 		helper.Error(c, 1, "登录失败，请稍后重试")
 		return

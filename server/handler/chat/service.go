@@ -2,7 +2,6 @@ package chat
 
 import (
 	api "blog/api/chat"
-	"blog/config"
 	"context"
 	"errors"
 	"fmt"
@@ -35,8 +34,8 @@ var (
 )
 
 // InitService 创建默认聊天室服务并启动 Hub 循环，main 启动时调用一次。
-func InitService(cfg config.ChatConfig) *Service {
-	service := NewService(cfg)
+func InitService() *Service {
+	service := NewService()
 	go service.hub.run()
 	defaultServiceMu.Lock()
 	defaultService = service
@@ -58,25 +57,21 @@ func Shutdown(ctx context.Context) {
 	}
 }
 
-func NewService(cfg config.ChatConfig) *Service {
-	origins := make(map[string]struct{}, len(cfg.AllowedOrigins))
-	for _, origin := range cfg.AllowedOrigins {
+func NewService() *Service {
+	settings := LoadSettings()
+	origins := make(map[string]struct{}, len(settings.AllowedOrigins))
+	for _, origin := range settings.AllowedOrigins {
 		normalized := normalizeOrigin(origin)
 		if normalized != "" {
 			origins[normalized] = struct{}{}
 		}
 	}
-	settings := LoadSettings()
-	maxConns := settings.MaxConnectionsPerIP
-	if maxConns <= 0 {
-		maxConns = cfg.MaxConnectionsPerIP
-	}
 	return &Service{
 		hub:             NewHub(),
 		limiter:         NewUserLimiter(settings.RatePerSecond, settings.RateBurst),
-		connLimiter:     NewConnLimiter(maxConns),
+		connLimiter:     NewConnLimiter(settings.MaxConnectionsPerIP),
 		allowedOrigins:  origins,
-		requireRealName: settings.RequireRealName || cfg.RequireRealName,
+		requireRealName: settings.RequireRealName,
 	}
 }
 

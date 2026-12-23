@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"blog/config"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -29,7 +28,7 @@ func readEvent(t *testing.T, conn *websocket.Conn, timeout time.Duration) (strin
 }
 
 func TestHubBroadcastAndKick(t *testing.T) {
-	service := NewService(config.ChatConfig{MaxConnectionsPerIP: 10})
+	service := NewService()
 	go service.hub.run()
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

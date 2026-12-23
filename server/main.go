@@ -100,7 +100,7 @@ func main() {
 	comment.Start(workerCtx)
 
 	// 启动聊天室核心服务（Hub 单 goroutine 循环）。
-	chat.InitService(config.GetChatConfig())
+	chat.InitService()
 
 	// CORS 中间件：前端 Vite 开发服务器（5173 端口）和后端（8008 端口）端口不同，
 	// 浏览器会按跨域请求处理，这里允许任意来源访问。

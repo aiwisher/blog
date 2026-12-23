@@ -1,4 +1,4 @@
-// Package config 负责加载 .env 文件，并提供读取配置的函数。
+// Package config 负责加载 .env 文件，并提供启动基础设施所需的配置读取函数。
 package config
 
 import (
@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -85,26 +84,29 @@ type ServerConfig struct {
 	Port string `env:"SERVER_PORT"`
 }
 
-// GetJWTConfig 从环境变量读取 JWT 配置。
-func GetJWTConfig() JWTConfig {
-	hours, err := strconv.Atoi(strings.TrimSpace(os.Getenv("JWT_EXPIRE_HOURS")))
-	if err != nil || hours <= 0 {
-		hours = 24
-	}
-	return JWTConfig{
-		Secret:      strings.TrimSpace(os.Getenv("JWT_SECRET")),
-		ExpireHours: hours,
-	}
+// GetJWTSecret 从环境变量读取 JWT 签名密钥。
+func GetJWTSecret() string {
+	return strings.TrimSpace(os.Getenv("JWT_SECRET"))
+}
+
+// GetSMTPPassword 从环境变量读取 SMTP 授权码/密码，敏感凭据不入库。
+func GetSMTPPassword() string {
+	return os.Getenv("SMTP_PASSWORD")
+}
+
+// GetDeepSeekAPIKey 从环境变量读取 DeepSeek API Key，密钥不入库。
+func GetDeepSeekAPIKey() string {
+	return strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY"))
 }
 
 // ValidateJWTConfig 在启动时校验 JWT 密钥，避免空密钥或过短密钥上线。
 func ValidateJWTConfig() error {
-	c := GetJWTConfig()
-	if c.Secret == "" {
+	secret := GetJWTSecret()
+	if secret == "" {
 		return errors.New("JWT_SECRET 未配置，请在 server/.env 中设置至少 32 字节的随机密钥")
 	}
-	if len(c.Secret) < 32 {
-		return fmt.Errorf("JWT_SECRET 长度不足：当前 %d 字节，至少需要 32 字节", len(c.Secret))
+	if len(secret) < 32 {
+		return fmt.Errorf("JWT_SECRET 长度不足：当前 %d 字节，至少需要 32 字节", len(secret))
 	}
 	return nil
 }
@@ -126,37 +128,6 @@ func GetDataEncryptionKey() ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("DATA_ENCRYPTION_KEY 长度错误：解码后为 %d 字节，应为 16、24 或 32 字节", len(key))
 	}
-}
-
-// GetAllowedCORSOrigins 返回允许跨域访问的前端 Origin 白名单（小写、不带末尾斜杠）。
-// 未配置 CORS_ALLOWED_ORIGINS 时默认放行站点地址与本地前台/后台开发端口。
-func GetAllowedCORSOrigins() []string {
-	origins := make([]string, 0, 8)
-	seen := make(map[string]struct{}, 8)
-	addOrigin := func(value string) {
-		value = strings.ToLower(strings.TrimRight(strings.TrimSpace(value), "/"))
-		if value == "" {
-			return
-		}
-		if _, ok := seen[value]; ok {
-			return
-		}
-		seen[value] = struct{}{}
-		origins = append(origins, value)
-	}
-
-	if raw := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); raw != "" {
-		for _, item := range strings.Split(raw, ",") {
-			addOrigin(item)
-		}
-		return origins
-	}
-	addOrigin(GetSiteConfig().FrontendURL)
-	addOrigin("http://localhost:5173")
-	addOrigin("http://127.0.0.1:5173")
-	addOrigin("http://localhost:5174")
-	addOrigin("http://127.0.0.1:5174")
-	return origins
 }
 
 // GetTrustedProxies 返回可信反向代理地址列表（逗号分隔）。
@@ -182,152 +153,4 @@ func GetDBLogLevel() string {
 		return "warn"
 	}
 	return level
-}
-
-// JWTConfig 是登录令牌的签名配置。
-type JWTConfig struct {
-	// Secret 签名密钥，必须是足够长的随机字符串。
-	Secret string
-	// ExpireHours 令牌有效期（小时）。
-	ExpireHours int
-}
-
-// EmailConfig 是发送邮箱验证码的 SMTP 配置。
-type EmailConfig struct {
-	Host     string
-	Port     int
-	Username string
-	Password string
-	From     string
-	// DevMode 为 true 时不真实发邮件，验证码写入后端日志并随接口返回，方便本地联调。
-	DevMode bool
-}
-
-// SiteConfig 是前台站点链接与文章版权展示相关的配置。
-type SiteConfig struct {
-	// FrontendURL 前台访问地址，用于生成文章链接，例如 http://localhost:5173
-	FrontendURL string
-	// ArticleLicense 文章默认版权协议名称，例如 CC BY-NC-SA 4.0
-	ArticleLicense string
-	// ArticleLicenseURL 版权协议详情链接
-	ArticleLicenseURL string
-}
-
-// GetSiteConfig 从环境变量读取站点配置，未配置时使用默认值。
-func GetSiteConfig() SiteConfig {
-	frontendURL := strings.TrimSpace(os.Getenv("FRONTEND_URL"))
-	if frontendURL == "" {
-		frontendURL = "http://localhost:5173"
-	}
-	license := strings.TrimSpace(os.Getenv("ARTICLE_LICENSE"))
-	if license == "" {
-		license = "CC BY-NC-SA 4.0"
-	}
-	licenseURL := strings.TrimSpace(os.Getenv("ARTICLE_LICENSE_URL"))
-	if licenseURL == "" {
-		licenseURL = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
-	}
-	return SiteConfig{
-		FrontendURL:       frontendURL,
-		ArticleLicense:    license,
-		ArticleLicenseURL: licenseURL,
-	}
-}
-
-// AIConfig 是 AI 评论审阅的环境变量配置，API Key 只从环境变量读取，不入库。
-type AIConfig struct {
-	APIKey  string
-	BaseURL string
-	Model   string
-}
-
-// GetAIConfig 从环境变量读取 AI 配置，未配置时使用 DeepSeek 默认地址与模型。
-func GetAIConfig() AIConfig {
-	baseURL := strings.TrimSpace(os.Getenv("DEEPSEEK_BASE_URL"))
-	if baseURL == "" {
-		baseURL = "https://api.deepseek.com"
-	}
-	modelName := strings.TrimSpace(os.Getenv("DEEPSEEK_MODEL"))
-	if modelName == "" {
-		modelName = "deepseek-chat"
-	}
-	return AIConfig{
-		APIKey:  strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")),
-		BaseURL: strings.TrimRight(baseURL, "/"),
-		Model:   modelName,
-	}
-}
-
-// ChatConfig 是公共聊天室相关的运行配置。
-type ChatConfig struct {
-	// AllowedOrigins WebSocket 握手允许的 Origin 白名单（逗号分隔，环境变量 CHAT_ALLOWED_ORIGINS）。
-	AllowedOrigins []string
-	// RequireRealName 为 true 时未实名用户不能发言（默认 false，仅本地演示）。
-	RequireRealName bool
-	// MaxConnectionsPerIP 单个 IP 允许的最大并发 WebSocket 连接数。
-	MaxConnectionsPerIP int
-}
-
-// GetChatConfig 从环境变量读取聊天室配置，未配置时给出适合本地开发的默认值。
-func GetChatConfig() ChatConfig {
-	origins := make([]string, 0, 4)
-	seen := make(map[string]struct{})
-	addOrigin := func(value string) {
-		value = strings.TrimRight(strings.TrimSpace(value), "/")
-		if value == "" {
-			return
-		}
-		if _, ok := seen[value]; ok {
-			return
-		}
-		seen[value] = struct{}{}
-		origins = append(origins, value)
-	}
-
-	if raw := strings.TrimSpace(os.Getenv("CHAT_ALLOWED_ORIGINS")); raw != "" {
-		for _, item := range strings.Split(raw, ",") {
-			addOrigin(item)
-		}
-	} else {
-		addOrigin(GetSiteConfig().FrontendURL)
-		addOrigin("http://localhost:5173")
-		addOrigin("http://127.0.0.1:5173")
-	}
-
-	requireReal := strings.TrimSpace(os.Getenv("CHAT_REQUIRE_REALNAME"))
-	requireRealName := strings.EqualFold(requireReal, "true") || requireReal == "1"
-
-	maxConns, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CHAT_MAX_CONNECTIONS_PER_IP")))
-	if err != nil || maxConns <= 0 {
-		maxConns = 10
-	}
-
-	return ChatConfig{
-		AllowedOrigins:      origins,
-		RequireRealName:     requireRealName,
-		MaxConnectionsPerIP: maxConns,
-	}
-}
-
-// GetEmailConfig 从环境变量读取邮箱验证码发送配置。
-// EMAIL_DEV_MODE 默认关闭；只有显式设置为 true/1 时才使用模拟发送（验证码写入日志并随接口返回）。
-func GetEmailConfig() EmailConfig {
-	port, err := strconv.Atoi(strings.TrimSpace(os.Getenv("SMTP_PORT")))
-	if err != nil || port <= 0 {
-		port = 465
-	}
-	dev := strings.ToLower(strings.TrimSpace(os.Getenv("EMAIL_DEV_MODE")))
-	devMode := dev == "true" || dev == "1"
-	from := strings.TrimSpace(os.Getenv("SMTP_FROM"))
-	if from == "" {
-		from = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
-	}
-	return EmailConfig{
-		Host:     strings.TrimSpace(os.Getenv("SMTP_HOST")),
-		Port:     port,
-		Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
-		Password: os.Getenv("SMTP_PASSWORD"),
-		From:     from,
-		DevMode:  devMode,
-	}
 }

@@ -82,7 +82,7 @@ func (adminHandler) Create(c *gin.Context) {
 		return
 	}
 	if isBuiltinConfigName(name) {
-		helper.Error(c, 1, "系统内置配置前缀（ai.、site.、legal.、chat.、comment.、cyber_debate.、upload.、rate_limit.、account.、article.）不允许新增自定义配置，请修改已有内置配置的值")
+		helper.Error(c, 1, "系统内置配置前缀（ai.、site.、legal.、chat.、comment.、cyber_debate.、upload.、rate_limit.、account.、article.、email.、auth.、security.）不允许新增自定义配置，请修改已有内置配置的值")
 		return
 	}
 	if isSecretConfigName(name) {
@@ -234,7 +234,7 @@ func normalizeConfigInput(req api.ConfigSaveReq) (string, string, string, string
 func isBuiltinConfigName(name string) bool {
 	for _, prefix := range []string{
 		"ai.", "site.", "legal.", "chat.", "comment.", "cyber_debate.",
-		"upload.", "rate_limit.", "account.", "article.",
+		"upload.", "rate_limit.", "account.", "article.", "email.", "auth.", "security.",
 	} {
 		if strings.HasPrefix(name, prefix) {
 			return true

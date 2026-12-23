@@ -20,6 +20,8 @@ const (
 	deepSeekConfigBaseURLKey = "ai.base_url"
 	deepSeekConfigTimeoutKey = "ai.timeout_seconds"
 
+	defaultDeepSeekModel   = "deepseek-chat"
+	defaultDeepSeekBaseURL = "https://api.deepseek.com"
 	defaultDeepSeekTimeout = 15 * time.Second
 )
 
@@ -34,11 +36,10 @@ type DeepSeekConfig struct {
 // LoadDeepSeekConfig 从环境变量和 config 表读取通用的 DeepSeek 连接配置。
 // API Key 只从环境变量 DEEPSEEK_API_KEY 读取，不允许存入 config 表。
 func LoadDeepSeekConfig() DeepSeekConfig {
-	envCfg := config.GetAIConfig()
 	return DeepSeekConfig{
-		APIKey:  envCfg.APIKey,
-		BaseURL: strings.TrimRight(dao.ConfigString(deepSeekConfigBaseURLKey, envCfg.BaseURL), "/"),
-		Model:   dao.ConfigString(deepSeekConfigModelKey, envCfg.Model),
+		APIKey:  config.GetDeepSeekAPIKey(),
+		BaseURL: strings.TrimRight(dao.ConfigString(deepSeekConfigBaseURLKey, defaultDeepSeekBaseURL), "/"),
+		Model:   dao.ConfigString(deepSeekConfigModelKey, defaultDeepSeekModel),
 		Timeout: time.Duration(dao.ConfigInt(deepSeekConfigTimeoutKey, int(defaultDeepSeekTimeout/time.Second), 1, 600)) * time.Second,
 	}
 }
