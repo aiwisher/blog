@@ -1,7 +1,7 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
+import { onBeforeUnmount, ref, watchEffect } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { fetchCaptcha, register, sendEmailCode } from "../../api/auth";
+import { register, sendEmailCode } from "../../api/auth";
 import PixelIcon from "../../components/PixelIcon.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
@@ -14,50 +14,17 @@ const router = useRouter();
 const nickname = ref("");
 const email = ref("");
 const emailCode = ref("");
-const captchaId = ref("");
-const captchaCode = ref("");
-const captchaImg = ref("");
-const captchaLoading = ref(false);
-const captchaTip = ref("");
-const captchaError = ref("");
 const sendingCode = ref(false);
 const countdown = ref(0);
 const codeTip = ref("");
 const password = ref("");
 const confirmPassword = ref("");
-const ageConfirmed = ref(false);
 const agreed = ref(false);
 const submitting = ref(false);
 const error = ref("");
 const registered = ref(null);
 
 let countdownTimer = null;
-
-async function loadCaptcha() {
-  if (captchaLoading.value) {
-    return;
-  }
-  captchaLoading.value = true;
-  captchaTip.value = "";
-  captchaError.value = "";
-  try {
-    const data = await fetchCaptcha();
-    captchaId.value = data.captcha_id;
-    captchaImg.value = data.image;
-    captchaCode.value = "";
-  } catch (err) {
-    captchaError.value = err.message;
-  } finally {
-    captchaLoading.value = false;
-  }
-}
-
-function onCaptchaClick() {
-  if (!captchaLoading.value) {
-    captchaTip.value = "看不清？点击图片可刷新";
-    loadCaptcha();
-  }
-}
 
 function startCountdown() {
   countdown.value = CODE_COOLDOWN;
@@ -79,18 +46,8 @@ async function onSendEmailCode() {
     return;
   }
   const emailValue = email.value.trim();
-  const captchaValue = captchaCode.value.trim();
   if (!EMAIL_PATTERN.test(emailValue)) {
     error.value = "请输入正确的邮箱地址";
-    return;
-  }
-  if (!captchaId.value) {
-    error.value = "验证码已失效，请点击图片刷新";
-    await loadCaptcha();
-    return;
-  }
-  if (!captchaValue) {
-    error.value = "请先输入图形验证码";
     return;
   }
 
@@ -100,18 +57,13 @@ async function onSendEmailCode() {
   try {
     const data = await sendEmailCode({
       email: emailValue,
-      captchaId: captchaId.value,
-      captchaCode: captchaValue,
     });
     codeTip.value = data.dev_code
       ? `验证码已发送（开发模式下验证码：${data.dev_code}）`
       : "验证码已发送，请查收邮件";
     startCountdown();
-    // 图形验证码已一次性消费，刷新一张供下次发送使用。
-    await loadCaptcha();
   } catch (err) {
     error.value = err.message;
-    await loadCaptcha();
   } finally {
     sendingCode.value = false;
   }
@@ -148,12 +100,8 @@ async function onSubmit() {
     error.value = "两次输入的密码不一致";
     return;
   }
-  if (!ageConfirmed.value) {
-    error.value = "请确认年龄信息；未满 14 周岁需取得监护人同意";
-    return;
-  }
   if (!agreed.value) {
-    error.value = "请先阅读并同意用户协议、隐私政策和社区公约";
+    error.value = "请先阅读并同意隐私政策";
     return;
   }
 
@@ -183,10 +131,6 @@ function goLogin() {
 
 watchEffect(() => {
   document.title = pageTitle("注册");
-});
-
-onMounted(() => {
-  loadCaptcha();
 });
 
 onBeforeUnmount(() => {
@@ -248,42 +192,6 @@ onBeforeUnmount(() => {
       </label>
 
       <div class="field">
-        <span>图形验证码</span>
-        <div class="captcha-row">
-          <input
-            v-model="captchaCode"
-            type="text"
-            maxlength="4"
-            autocomplete="off"
-            placeholder="请输入右侧图中 4 位字符"
-          />
-          <button
-            class="captcha-img-btn"
-            type="button"
-            :disabled="captchaLoading"
-            title="看不清？点击刷新"
-            @click="onCaptchaClick"
-          >
-            <img
-              v-if="captchaImg"
-              :src="captchaImg"
-              alt="图形验证码，点击刷新"
-            />
-            <span v-else>{{ captchaLoading ? "加载中…" : "点击加载" }}</span>
-          </button>
-        </div>
-        <p v-if="captchaError" class="field-hint error-text">
-          {{ captchaError }}
-        </p>
-        <p v-else-if="captchaTip" class="field-hint code-tip">
-          {{ captchaTip }}
-        </p>
-        <p v-else class="field-hint">
-          不区分大小写；发送邮箱验证码前需先完成人机校验
-        </p>
-      </div>
-
-      <div class="field">
         <span>邮箱验证码</span>
         <div class="code-row">
           <input
@@ -334,21 +242,11 @@ onBeforeUnmount(() => {
 
       <div class="agree-box">
         <label class="check-row">
-          <input v-model="ageConfirmed" type="checkbox" />
-          <span>我已年满 14 周岁；如未满 14 周岁，已取得父母或其他监护人同意</span>
-        </label>
-        <label class="check-row">
           <input v-model="agreed" type="checkbox" />
           <span>
             我已阅读并同意
-            <RouterLink to="/legal/user-agreement" target="_blank">
-              《用户协议》
-            </RouterLink>
             <RouterLink to="/legal/privacy-policy" target="_blank">
               《隐私政策》
-            </RouterLink>
-            <RouterLink to="/legal/community-convention" target="_blank">
-              《社区公约》
             </RouterLink>
           </span>
         </label>

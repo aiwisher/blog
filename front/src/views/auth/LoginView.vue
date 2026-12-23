@@ -1,17 +1,12 @@
 <script setup>
-import { onMounted, ref, watchEffect } from "vue";
+import { ref, watchEffect } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { fetchCaptcha, login, createAdminHandoffTicket } from "../../api/auth";
+import { login, createAdminHandoffTicket } from "../../api/auth";
 import PixelIcon from "../../components/PixelIcon.vue";
 import PixelMascot from "../../components/PixelMascot.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ACCOUNT_PATTERN = /^\d+$/;
-
-function isEmailOrAccount(value) {
-  return EMAIL_PATTERN.test(value) || ACCOUNT_PATTERN.test(value);
-}
 const adminUrl =
   (import.meta.env.VITE_ADMIN_URL || "/admin").replace(/\/+$/, "");
 
@@ -26,71 +21,24 @@ const password = ref("");
 const submitting = ref(false);
 const error = ref("");
 
-const captchaId = ref("");
-const captchaImg = ref("");
-const captchaCode = ref("");
-const captchaLoading = ref(false);
-const captchaTip = ref("");
-const captchaError = ref("");
-
-async function loadCaptcha() {
-  if (captchaLoading.value) {
-    return;
-  }
-  captchaLoading.value = true;
-  captchaTip.value = "";
-  captchaError.value = "";
-  try {
-    const data = await fetchCaptcha();
-    captchaId.value = data.captcha_id;
-    captchaImg.value = data.image;
-    captchaCode.value = "";
-  } catch (err) {
-    captchaError.value = err.message;
-  } finally {
-    captchaLoading.value = false;
-  }
-}
-
-function onCaptchaClick() {
-  if (!captchaLoading.value) {
-    captchaTip.value = "看不清？点击图片可刷新";
-    loadCaptcha();
-  }
-}
-
 async function onSubmit() {
   if (submitting.value) {
     return;
   }
   const emailValue = email.value.trim();
-  if (!isEmailOrAccount(emailValue)) {
-    error.value = "请输入正确的邮箱或账号";
+  if (!EMAIL_PATTERN.test(emailValue)) {
+    error.value = "请输入正确的邮箱地址";
     return;
   }
   if (!password.value) {
     error.value = "请输入密码";
     return;
   }
-  if (!captchaId.value) {
-    error.value = "验证码已失效，请点击图片刷新";
-    await loadCaptcha();
-    return;
-  }
-  if (!captchaCode.value.trim()) {
-    error.value = "请输入图形验证码";
-    return;
-  }
 
   submitting.value = true;
   error.value = "";
   try {
-    const data = await login(
-      emailValue,
-      password.value,
-      captchaId.value,
-      captchaCode.value.trim()
-    );
+    const data = await login(emailValue, password.value);
     // token 存 localStorage，请求时会由 api 层自动放进 Authorization 头。
     localStorage.setItem("token", data.token);
     localStorage.setItem(
@@ -98,17 +46,22 @@ async function onSubmit() {
       JSON.stringify({
         id: data.id,
         nickname: data.nickname,
-        email: data.email,
         role: data.role,
       })
     );
     if (data.role === 1) {
-      // 管理员登录后通过一次性票据交接到独立部署的后台应用，避免 JWT 出现在 URL 中。
+      // 管理员登录后携带一次性票据进入后台，由后台路由守卫自动兑换登录态。
       try {
         const { ticket } = await createAdminHandoffTicket();
-        window.location.href = `${adminUrl}/login?ticket=${encodeURIComponent(ticket)}`;
-      } catch {
-        window.location.href = `${adminUrl}/login`;
+        const redirect =
+          typeof route.query.redirect === "string" &&
+          route.query.redirect.startsWith(adminUrl)
+            ? route.query.redirect
+            : `${adminUrl}/articles`;
+        const sep = redirect.includes("?") ? "&" : "?";
+        window.location.href = `${redirect}${sep}ticket=${encodeURIComponent(ticket)}`;
+      } catch (err) {
+        error.value = err.message || "进入后台失败，请稍后重试";
       }
       return;
     }
@@ -118,8 +71,6 @@ async function onSubmit() {
     router.push(redirect);
   } catch (err) {
     error.value = err.message;
-    // 图形验证码一次性使用，失败后换一张新的。
-    await loadCaptcha();
   } finally {
     submitting.value = false;
   }
@@ -127,10 +78,6 @@ async function onSubmit() {
 
 watchEffect(() => {
   document.title = pageTitle("登录");
-});
-
-onMounted(() => {
-  loadCaptcha();
 });
 </script>
 
@@ -183,16 +130,16 @@ onMounted(() => {
         <span class="brand-name">{{ siteConfig.title }}</span>
       </div>
       <h2>登录</h2>
-      <p class="login-sub">使用邮箱或账号和密码登录，需先完成图形验证码校验</p>
+      <p class="login-sub">使用邮箱和密码登录</p>
 
       <label class="field">
-        <span>邮箱或账号</span>
+        <span>邮箱</span>
         <input
           v-model="email"
-          type="text"
+          type="email"
           maxlength="128"
           autocomplete="username"
-          placeholder="请输入注册邮箱或账号 ID"
+          placeholder="请输入注册邮箱"
         />
       </label>
 
@@ -204,40 +151,6 @@ onMounted(() => {
           autocomplete="current-password"
         />
       </label>
-
-      <div class="field">
-        <span>图形验证码</span>
-        <div class="captcha-row">
-          <input
-            v-model="captchaCode"
-            type="text"
-            maxlength="4"
-            autocomplete="off"
-            placeholder="请输入右侧图中 4 位字符"
-          />
-          <button
-            class="captcha-img-btn"
-            type="button"
-            :disabled="captchaLoading"
-            title="看不清？点击刷新"
-            @click="onCaptchaClick"
-          >
-            <img
-              v-if="captchaImg"
-              :src="captchaImg"
-              alt="图形验证码，点击刷新"
-            />
-            <span v-else>{{ captchaLoading ? "加载中…" : "点击加载" }}</span>
-          </button>
-        </div>
-        <p v-if="captchaError" class="field-hint error-text">
-          {{ captchaError }}
-        </p>
-        <p v-else-if="captchaTip" class="field-hint code-tip">
-          {{ captchaTip }}
-        </p>
-        <p v-else class="field-hint">不区分大小写，看不清可点击图片刷新</p>
-      </div>
 
       <p v-if="error" class="login-error">{{ error }}</p>
 

@@ -1,9 +1,12 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { addTab, resetTabs } from "../admin/utils/tabsStore";
 import {
+  clearAuth,
   getToken as getAdminToken,
   getUser as getAdminUser,
+  setAuth as setAdminAuth,
 } from "../admin/utils/auth";
+import { exchangeHandoffTicket } from "../admin/api/auth";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -13,12 +16,6 @@ const router = createRouter({
       component: () => import("../admin/AdminRoot.vue"),
       meta: { admin: true },
       children: [
-        {
-          path: "login",
-          name: "admin-login",
-          component: () => import("../admin/views/auth/LoginView.vue"),
-          meta: { public: true },
-        },
         {
           path: "",
           component: () => import("../admin/layouts/AdminLayout.vue"),
@@ -193,26 +190,31 @@ const router = createRouter({
   },
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   if (to.meta.admin) {
-    const isAdmin = getAdminUser()?.role === 1;
-    if (to.meta.public) {
-      // 前台管理员登录后携带一次性票据跳转过来，需要先放行到登录页完成兑换。
-      if (
-        to.name === "admin-login" &&
-        typeof to.query.ticket === "string" &&
-        to.query.ticket
-      ) {
-        return true;
+    const ticket = typeof to.query.ticket === "string" ? to.query.ticket : "";
+    if (ticket) {
+      try {
+        const data = await exchangeHandoffTicket(ticket);
+        if (data.role !== 1 || !data.token) {
+          throw new Error("该账号没有后台管理权限");
+        }
+        setAdminAuth(data);
+      } catch {
+        const loggedIn = getAdminToken() && getAdminUser()?.role === 1;
+        if (!loggedIn) {
+          clearAuth();
+          return { name: "login", query: { redirect: to.path } };
+        }
       }
+      const query = { ...to.query };
+      delete query.ticket;
+      return { path: to.path, query };
+    }
+    const isAdmin = getAdminUser()?.role === 1;
+    if (!getAdminToken() || !isAdmin) {
       resetTabs();
-      return getAdminToken() && isAdmin ? { name: "articles" } : true;
-    }
-    if (!getAdminToken()) {
-      return { name: "admin-login", query: { redirect: to.fullPath } };
-    }
-    if (!isAdmin) {
-      return { name: "admin-login" };
+      return { name: "login", query: { redirect: to.fullPath } };
     }
     return true;
   }

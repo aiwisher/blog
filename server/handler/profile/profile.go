@@ -96,10 +96,16 @@ func (frontHandler) GetMyProfile(c *gin.Context) {
 		return
 	}
 
+	email, err := helper.DecryptEmail(user.Email)
+	if err != nil {
+		helper.Error(c, 1, "获取个人信息失败")
+		return
+	}
+
 	helper.Success(c, api.MyProfileResp{
 		UserID:   user.ID,
 		Nickname: user.Nickname,
-		Email:    user.Email,
+		Email:    helper.MaskEmail(email),
 		Avatar:   avatar,
 	}, "获取个人信息成功")
 }

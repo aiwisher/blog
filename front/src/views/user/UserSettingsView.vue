@@ -4,19 +4,19 @@ import { useRouter } from "vue-router";
 import {
   changeEmail,
   changePassword,
-  deleteAccount,
   fetchMyProfile,
   sendChangeEmailCode,
+  sendChangePasswordCode,
   updateMyProfile,
   uploadMyAvatar,
 } from "../../api/article";
-import { fetchCaptcha } from "../../api/auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_CODE_COOLDOWN = 60;
 
 const router = useRouter();
 
+const activeSection = ref("profile");
 const loading = ref(false);
 const saving = ref(false);
 const uploading = ref(false);
@@ -29,16 +29,17 @@ const avatarInput = ref(null);
 const oldPassword = ref("");
 const newPassword = ref("");
 const confirmPassword = ref("");
+const passwordEmailCode = ref("");
+const passwordEmailSending = ref(false);
+const passwordEmailCountdown = ref(0);
+const passwordEmailCodeTip = ref("");
 const savingPassword = ref(false);
 const passwordError = ref("");
 const passwordSuccess = ref("");
 let passwordRedirectTimer = null;
+let passwordEmailCountdownTimer = null;
 
 const newEmail = ref("");
-const emailCaptchaId = ref("");
-const emailCaptchaImg = ref("");
-const emailCaptchaCode = ref("");
-const emailCaptchaLoading = ref(false);
 const emailCode = ref("");
 const emailSending = ref(false);
 const emailCountdown = ref(0);
@@ -48,13 +49,6 @@ const emailSaving = ref(false);
 const emailError = ref("");
 const emailSuccess = ref("");
 let emailCountdownTimer = null;
-
-const deletePassword = ref("");
-const deleteConfirmed = ref(false);
-const deleting = ref(false);
-const deleteError = ref("");
-const deleteSuccess = ref("");
-let deleteRedirectTimer = null;
 
 const initial = computed(() => (nickname.value || "U").slice(0, 1).toUpperCase());
 
@@ -148,16 +142,23 @@ async function submitPassword() {
   if (passwordConfirmMismatch()) {
     return;
   }
+  if (!/^\d{6}$/.test(passwordEmailCode.value.trim())) {
+    passwordError.value = "请输入 6 位邮箱验证码";
+    return;
+  }
   savingPassword.value = true;
   try {
     await changePassword({
       old_password: oldPassword.value,
       new_password: newPassword.value,
+      email_code: passwordEmailCode.value.trim(),
     });
     passwordSuccess.value = "密码修改成功，请使用新密码重新登录";
     oldPassword.value = "";
     newPassword.value = "";
     confirmPassword.value = "";
+    passwordEmailCode.value = "";
+    passwordEmailCodeTip.value = "";
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("chat_blocked_users");
@@ -185,20 +186,39 @@ function passwordConfirmMismatch() {
   return false;
 }
 
-async function loadEmailCaptcha() {
-  if (emailCaptchaLoading.value) {
+function startPasswordCountdown() {
+  passwordEmailCountdown.value = EMAIL_CODE_COOLDOWN;
+  if (passwordEmailCountdownTimer) {
+    clearInterval(passwordEmailCountdownTimer);
+  }
+  passwordEmailCountdownTimer = setInterval(() => {
+    passwordEmailCountdown.value -= 1;
+    if (passwordEmailCountdown.value <= 0) {
+      clearInterval(passwordEmailCountdownTimer);
+      passwordEmailCountdownTimer = null;
+      passwordEmailCountdown.value = 0;
+    }
+  }, 1000);
+}
+
+async function onSendPasswordCode() {
+  if (passwordEmailSending.value || passwordEmailCountdown.value > 0) {
     return;
   }
-  emailCaptchaLoading.value = true;
+  passwordError.value = "";
+  passwordSuccess.value = "";
+  passwordEmailCodeTip.value = "";
+  passwordEmailSending.value = true;
   try {
-    const data = await fetchCaptcha();
-    emailCaptchaId.value = data.captcha_id;
-    emailCaptchaImg.value = data.image;
-    emailCaptchaCode.value = "";
+    const data = await sendChangePasswordCode();
+    passwordEmailCodeTip.value = data.dev_code
+      ? `验证码已发送（开发模式下验证码：${data.dev_code}）`
+      : "验证码已发送，请查收绑定邮箱";
+    startPasswordCountdown();
   } catch (err) {
-    emailError.value = err.message;
+    passwordError.value = err.message;
   } finally {
-    emailCaptchaLoading.value = false;
+    passwordEmailSending.value = false;
   }
 }
 
@@ -229,35 +249,18 @@ async function onSendChangeEmailCode() {
     emailError.value = "请输入正确的新邮箱地址";
     return;
   }
-  if (value.toLowerCase() === (email.value || "").toLowerCase()) {
-    emailError.value = "新邮箱不能与当前邮箱相同";
-    return;
-  }
-  if (!emailCaptchaId.value) {
-    emailError.value = "图形验证码已失效，请点击图片刷新";
-    await loadEmailCaptcha();
-    return;
-  }
-  if (!emailCaptchaCode.value.trim()) {
-    emailError.value = "请先输入图形验证码";
-    return;
-  }
 
   emailSending.value = true;
   try {
     const data = await sendChangeEmailCode({
       email: value,
-      captchaId: emailCaptchaId.value,
-      captchaCode: emailCaptchaCode.value.trim(),
     });
     emailCodeTip.value = data.dev_code
       ? `验证码已发送（开发模式下验证码：${data.dev_code}）`
       : "验证码已发送，请查收邮件";
     startEmailCountdown();
-    await loadEmailCaptcha();
   } catch (err) {
     emailError.value = err.message;
-    await loadEmailCaptcha();
   } finally {
     emailSending.value = false;
   }
@@ -272,10 +275,6 @@ async function submitChangeEmail() {
   const value = newEmail.value.trim();
   if (!EMAIL_PATTERN.test(value)) {
     emailError.value = "请输入正确的新邮箱地址";
-    return;
-  }
-  if (value.toLowerCase() === (email.value || "").toLowerCase()) {
-    emailError.value = "新邮箱不能与当前邮箱相同";
     return;
   }
   if (!/^\d{6}$/.test(emailCode.value.trim())) {
@@ -294,7 +293,7 @@ async function submitChangeEmail() {
       email_code: emailCode.value.trim(),
       current_password: emailCurrentPassword.value,
     });
-    email.value = data.email || value;
+    email.value = data.email || email.value;
     try {
       const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
       if (storedUser && storedUser.email !== undefined) {
@@ -309,7 +308,6 @@ async function submitChangeEmail() {
     emailCurrentPassword.value = "";
     emailCodeTip.value = "";
     emailSuccess.value = "邮箱已更新，下次请使用新邮箱登录";
-    await loadEmailCaptcha();
   } catch (err) {
     emailError.value = err.message;
   } finally {
@@ -317,368 +315,362 @@ async function submitChangeEmail() {
   }
 }
 
-async function submitDeleteAccount() {
-  if (deleting.value) {
-    return;
-  }
-  deleteError.value = "";
-  deleteSuccess.value = "";
-  if (!deletePassword.value) {
-    deleteError.value = "请输入当前密码";
-    return;
-  }
-  if (!deleteConfirmed.value) {
-    deleteError.value = "请勾选确认已了解注销后果";
-    return;
-  }
-  if (
-    !window.confirm(
-      "注销后账号无法恢复，个人资料与头像将被清除，评论与聊天记录会匿名保留，确定继续注销吗？"
-    )
-  ) {
-    return;
-  }
-
-  deleting.value = true;
-  try {
-    await deleteAccount({ password: deletePassword.value });
-    deleteSuccess.value = "账号已注销，即将返回首页";
-    deletePassword.value = "";
-    deleteConfirmed.value = false;
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("chat_blocked_users");
-    localStorage.removeItem("chat_shield");
-    window.dispatchEvent(new Event("auth-changed"));
-    deleteRedirectTimer = setTimeout(() => {
-      router.replace("/");
-    }, 1000);
-  } catch (err) {
-    deleteError.value = err.message;
-  } finally {
-    deleting.value = false;
-  }
-}
-
 onMounted(() => {
   loadProfile();
-  loadEmailCaptcha();
 });
 onBeforeUnmount(() => {
   if (passwordRedirectTimer) {
     clearTimeout(passwordRedirectTimer);
   }
+  if (passwordEmailCountdownTimer) {
+    clearInterval(passwordEmailCountdownTimer);
+  }
   if (emailCountdownTimer) {
     clearInterval(emailCountdownTimer);
-  }
-  if (deleteRedirectTimer) {
-    clearTimeout(deleteRedirectTimer);
   }
 });
 </script>
 
 <template>
   <main class="container settings-main">
-    <section class="panel settings-card">
-      <h2 class="settings-title">账号设置</h2>
-      <p class="settings-sub">
-        管理你的头像和昵称，保存后顶栏与评论区会同步更新。
-      </p>
-
-      <p v-if="error" class="settings-message is-error">{{ error }}</p>
-      <p v-if="loading" class="empty">加载中…</p>
-
-      <template v-else>
-        <div class="settings-avatar-row">
-          <img
-            v-if="avatar"
-            :src="avatar"
-            class="settings-avatar-img"
-            alt="头像"
-          />
-          <span v-else class="settings-avatar-initial">{{ initial }}</span>
-          <div class="settings-avatar-actions">
-            <button
-              class="btn"
-              type="button"
-              :disabled="uploading"
-              @click="onAvatarClick"
-            >
-              {{ uploading ? "上传中…" : "上传头像" }}
-            </button>
-            <input
-              ref="avatarInput"
-              class="file-input-hidden"
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              :disabled="uploading"
-              @change="onAvatarChange"
-            />
-            <p class="field-hint">
-              支持 png、jpg、jpeg、webp、gif，大小不超过 5MB。
-            </p>
-          </div>
+    <div class="settings-layout">
+      <aside class="panel settings-nav">
+        <div>
+          <h2 class="settings-title">账号设置</h2>
+          <p class="settings-sub">管理个人资料、登录密码与绑定邮箱。</p>
         </div>
 
-        <label class="field">
-          <span>昵称</span>
-          <input
-            v-model="nickname"
-            type="text"
-            maxlength="30"
-            placeholder="请输入昵称"
-          />
-        </label>
-        <p class="field-hint">昵称最多 30 个字，评论区会显示新昵称。</p>
-
-        <label class="field">
-          <span>当前邮箱</span>
-          <input :value="email" type="text" disabled />
-        </label>
-        <p class="field-hint">如需更换登录邮箱，请使用下方“换绑邮箱”功能。</p>
-
-        <div class="settings-actions">
+        <nav class="settings-nav-list" aria-label="设置分类">
           <button
-            class="btn btn-primary"
             type="button"
-            :disabled="saving"
-            @click="onSubmit"
+            class="settings-nav-item"
+            :class="{ active: activeSection === 'profile' }"
+            @click="activeSection = 'profile'"
           >
-            {{ saving ? "保存中…" : "保存昵称" }}
+            个人资料
           </button>
-          <button class="btn" type="button" @click="router.push('/')">
-            返回首页
-          </button>
-        </div>
-
-        <p v-if="success" class="settings-message is-success">{{ success }}</p>
-
-        <div class="settings-divider"></div>
-        <h3 class="settings-section-title">修改密码</h3>
-        <p class="field-hint">
-          修改成功后当前登录态会失效，需要使用新密码重新登录。
-        </p>
-
-        <label class="field">
-          <span>原密码</span>
-          <input
-            v-model="oldPassword"
-            type="password"
-            autocomplete="current-password"
-            placeholder="请输入原密码"
-          />
-        </label>
-        <label class="field">
-          <span>新密码</span>
-          <input
-            v-model="newPassword"
-            type="password"
-            autocomplete="new-password"
-            placeholder="至少 6 位"
-          />
-        </label>
-        <label class="field">
-          <span>确认新密码</span>
-          <input
-            v-model="confirmPassword"
-            type="password"
-            autocomplete="new-password"
-            placeholder="再次输入新密码"
-          />
-        </label>
-
-        <p v-if="passwordError" class="settings-message is-error">
-          {{ passwordError }}
-        </p>
-        <p v-if="passwordSuccess" class="settings-message is-success">
-          {{ passwordSuccess }}
-        </p>
-
-        <div class="settings-actions">
           <button
-            class="btn btn-primary"
             type="button"
-            :disabled="savingPassword"
-            @click="submitPassword"
+            class="settings-nav-item"
+            :class="{ active: activeSection === 'password' }"
+            @click="activeSection = 'password'"
           >
-            {{ savingPassword ? "提交中…" : "修改密码" }}
+            修改密码
           </button>
-        </div>
+          <button
+            type="button"
+            class="settings-nav-item"
+            :class="{ active: activeSection === 'email' }"
+            @click="activeSection = 'email'"
+          >
+            换绑邮箱
+          </button>
+        </nav>
 
-        <div class="settings-divider"></div>
-        <h3 class="settings-section-title">换绑邮箱</h3>
-        <p class="field-hint">
-          换绑后请使用新邮箱登录；需要验证新邮箱并输入当前密码。
-        </p>
+        <button class="btn settings-back-btn" type="button" @click="router.push('/')">
+          返回首页
+        </button>
+      </aside>
 
-        <label class="field">
-          <span>新邮箱</span>
-          <input
-            v-model="newEmail"
-            type="email"
-            maxlength="128"
-            autocomplete="email"
-            placeholder="请输入新邮箱地址"
-          />
-        </label>
+      <section class="panel settings-card">
+        <p v-if="error" class="settings-message is-error">{{ error }}</p>
+        <p v-if="loading" class="empty">加载中…</p>
 
-        <div class="field">
-          <span>图形验证码</span>
-          <div class="captcha-row">
-            <input
-              v-model="emailCaptchaCode"
-              type="text"
-              maxlength="4"
-              autocomplete="off"
-              placeholder="请输入右侧图中 4 位字符"
-            />
-            <button
-              class="captcha-img-btn"
-              type="button"
-              :disabled="emailCaptchaLoading"
-              title="看不清？点击刷新"
-              @click="loadEmailCaptcha"
-            >
+        <template v-else>
+          <template v-if="activeSection === 'profile'">
+            <h3 class="settings-section-title">个人资料</h3>
+            <p class="field-hint">修改头像和昵称，保存后顶栏与评论区会同步更新。</p>
+
+            <div class="settings-avatar-row">
               <img
-                v-if="emailCaptchaImg"
-                :src="emailCaptchaImg"
-                alt="图形验证码，点击刷新"
+                v-if="avatar"
+                :src="avatar"
+                class="settings-avatar-img"
+                alt="头像"
               />
-              <span v-else>{{ emailCaptchaLoading ? "加载中…" : "点击加载" }}</span>
-            </button>
-          </div>
-        </div>
+              <span v-else class="settings-avatar-initial">{{ initial }}</span>
+              <div class="settings-avatar-actions">
+                <button
+                  class="btn"
+                  type="button"
+                  :disabled="uploading"
+                  @click="onAvatarClick"
+                >
+                  {{ uploading ? "上传中…" : "上传头像" }}
+                </button>
+                <input
+                  ref="avatarInput"
+                  class="file-input-hidden"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  :disabled="uploading"
+                  @change="onAvatarChange"
+                />
+                <p class="field-hint">
+                  支持 png、jpg、jpeg、webp、gif，大小不超过 5MB。
+                </p>
+              </div>
+            </div>
 
-        <div class="field">
-          <span>邮箱验证码</span>
-          <div class="code-row">
-            <input
-              v-model="emailCode"
-              type="text"
-              inputmode="numeric"
-              maxlength="6"
-              autocomplete="one-time-code"
-              placeholder="6 位邮箱验证码"
-            />
-            <button
-              class="btn code-btn"
-              type="button"
-              :disabled="emailSending || emailCountdown > 0"
-              @click="onSendChangeEmailCode"
-            >
-              {{
-                emailSending
-                  ? "发送中…"
-                  : emailCountdown > 0
-                    ? `${emailCountdown} 秒后重发`
-                    : "获取验证码"
-              }}
-            </button>
-          </div>
-          <p v-if="emailCodeTip" class="field-hint code-tip">{{ emailCodeTip }}</p>
-        </div>
+            <label class="field">
+              <span>昵称</span>
+              <input
+                v-model="nickname"
+                type="text"
+                maxlength="30"
+                placeholder="请输入昵称"
+              />
+            </label>
+            <p class="field-hint">昵称最多 30 个字，评论区会显示新昵称。</p>
 
-        <label class="field">
-          <span>当前密码</span>
-          <input
-            v-model="emailCurrentPassword"
-            type="password"
-            autocomplete="current-password"
-            placeholder="请输入当前登录密码"
-          />
-        </label>
+            <label class="field">
+              <span>当前邮箱（已脱敏）</span>
+              <input :value="email" type="text" disabled />
+            </label>
+            <p class="field-hint">如需更换登录邮箱，请切换到左侧“换绑邮箱”。</p>
 
-        <p v-if="emailError" class="settings-message is-error">{{ emailError }}</p>
-        <p v-if="emailSuccess" class="settings-message is-success">
-          {{ emailSuccess }}
-        </p>
+            <div class="settings-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                :disabled="saving"
+                @click="onSubmit"
+              >
+                {{ saving ? "保存中…" : "保存昵称" }}
+              </button>
+            </div>
 
-        <div class="settings-actions">
-          <button
-            class="btn btn-primary"
-            type="button"
-            :disabled="emailSaving"
-            @click="submitChangeEmail"
-          >
-            {{ emailSaving ? "提交中…" : "确认换绑" }}
-          </button>
-        </div>
+            <p v-if="success" class="settings-message is-success">{{ success }}</p>
+          </template>
 
-        <div class="settings-divider"></div>
-        <h3 class="settings-section-title">注销账号</h3>
-        <p class="field-hint">
-          注销后账号无法恢复，个人资料与头像将被清除，评论与聊天记录会匿名保留为“已注销用户”。
-        </p>
+          <template v-else-if="activeSection === 'password'">
+            <h3 class="settings-section-title">修改密码</h3>
+            <p class="field-hint">
+              修改成功后当前登录态会失效，需要使用新密码重新登录。
+            </p>
 
-        <label class="field">
-          <span>当前密码</span>
-          <input
-            v-model="deletePassword"
-            type="password"
-            autocomplete="current-password"
-            placeholder="请输入当前密码"
-          />
-        </label>
-        <label class="check-row settings-delete-check">
-          <input v-model="deleteConfirmed" type="checkbox" />
-          <span>我已了解注销后果，确认永久注销当前账号</span>
-        </label>
+            <label class="field">
+              <span>原密码</span>
+              <input
+                v-model="oldPassword"
+                type="password"
+                autocomplete="current-password"
+                placeholder="请输入原密码"
+              />
+            </label>
 
-        <p v-if="deleteError" class="settings-message is-error">{{ deleteError }}</p>
-        <p v-if="deleteSuccess" class="settings-message is-success">
-          {{ deleteSuccess }}
-        </p>
+            <div class="field">
+              <span>邮箱验证码</span>
+              <div class="code-row">
+                <input
+                  v-model="passwordEmailCode"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="6"
+                  autocomplete="one-time-code"
+                  placeholder="发送到绑定邮箱的 6 位验证码"
+                />
+                <button
+                  class="btn code-btn"
+                  type="button"
+                  :disabled="passwordEmailSending || passwordEmailCountdown > 0"
+                  @click="onSendPasswordCode"
+                >
+                  {{
+                    passwordEmailSending
+                      ? "发送中…"
+                      : passwordEmailCountdown > 0
+                        ? `${passwordEmailCountdown} 秒后重发`
+                        : "获取验证码"
+                  }}
+                </button>
+              </div>
+              <p v-if="passwordEmailCodeTip" class="field-hint code-tip">
+                {{ passwordEmailCodeTip }}
+              </p>
+            </div>
 
-        <div class="settings-actions">
-          <button
-            class="btn delete-btn"
-            type="button"
-            :disabled="deleting"
-            @click="submitDeleteAccount"
-          >
-            {{ deleting ? "注销中…" : "注销账号" }}
-          </button>
-        </div>
-      </template>
-    </section>
+            <label class="field">
+              <span>新密码</span>
+              <input
+                v-model="newPassword"
+                type="password"
+                autocomplete="new-password"
+                placeholder="至少 6 位"
+              />
+            </label>
+            <label class="field">
+              <span>确认新密码</span>
+              <input
+                v-model="confirmPassword"
+                type="password"
+                autocomplete="new-password"
+                placeholder="再次输入新密码"
+              />
+            </label>
+
+            <p v-if="passwordError" class="settings-message is-error">
+              {{ passwordError }}
+            </p>
+            <p v-if="passwordSuccess" class="settings-message is-success">
+              {{ passwordSuccess }}
+            </p>
+
+            <div class="settings-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                :disabled="savingPassword"
+                @click="submitPassword"
+              >
+                {{ savingPassword ? "提交中…" : "修改密码" }}
+              </button>
+            </div>
+          </template>
+
+          <template v-else>
+            <h3 class="settings-section-title">换绑邮箱</h3>
+            <p class="field-hint">
+              换绑后请使用新邮箱登录；需要验证新邮箱并输入当前密码。
+            </p>
+
+            <label class="field">
+              <span>新邮箱</span>
+              <input
+                v-model="newEmail"
+                type="email"
+                maxlength="128"
+                autocomplete="email"
+                placeholder="请输入新邮箱地址"
+              />
+            </label>
+
+            <div class="field">
+              <span>邮箱验证码</span>
+              <div class="code-row">
+                <input
+                  v-model="emailCode"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="6"
+                  autocomplete="one-time-code"
+                  placeholder="6 位邮箱验证码"
+                />
+                <button
+                  class="btn code-btn"
+                  type="button"
+                  :disabled="emailSending || emailCountdown > 0"
+                  @click="onSendChangeEmailCode"
+                >
+                  {{
+                    emailSending
+                      ? "发送中…"
+                      : emailCountdown > 0
+                        ? `${emailCountdown} 秒后重发`
+                        : "获取验证码"
+                  }}
+                </button>
+              </div>
+              <p v-if="emailCodeTip" class="field-hint code-tip">{{ emailCodeTip }}</p>
+            </div>
+
+            <label class="field">
+              <span>当前密码</span>
+              <input
+                v-model="emailCurrentPassword"
+                type="password"
+                autocomplete="current-password"
+                placeholder="请输入当前登录密码"
+              />
+            </label>
+
+            <p v-if="emailError" class="settings-message is-error">{{ emailError }}</p>
+            <p v-if="emailSuccess" class="settings-message is-success">
+              {{ emailSuccess }}
+            </p>
+
+            <div class="settings-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                :disabled="emailSaving"
+                @click="submitChangeEmail"
+              >
+                {{ emailSaving ? "提交中…" : "确认换绑" }}
+              </button>
+            </div>
+          </template>
+        </template>
+      </section>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .settings-main {
-  max-width: 620px;
+  max-width: 960px;
   padding-top: 32px;
   padding-bottom: 48px;
 }
 
-.settings-card {
-  padding: 28px 30px 32px;
+.settings-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
 }
 
-.settings-divider {
-  height: 1px;
-  margin: 28px 0 22px;
-  background: var(--border);
+.settings-nav {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 18px;
+}
+
+.settings-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-nav-item {
+  padding: 10px 12px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-nav-item:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.settings-nav-item.active {
+  border-color: var(--pixel-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.settings-back-btn {
+  width: 100%;
+}
+
+.settings-card {
+  min-width: 0;
+  padding: 26px 28px 30px;
 }
 
 .settings-section-title {
-  margin: 0 0 6px;
-  font-size: 16px;
-}
-
-.settings-delete-check {
-  margin: 12px 0 4px;
-}
-
-.delete-btn {
-  background: var(--danger);
-  border-color: var(--pixel-line);
-  color: #fff;
-}
-
-.delete-btn:hover:not(:disabled) {
-  background: #b91c1c;
-  border-color: var(--pixel-line);
+  margin: 0 0 8px;
+  font-size: 18px;
 }
 
 .settings-title {
@@ -687,7 +679,7 @@ onBeforeUnmount(() => {
 }
 
 .settings-sub {
-  margin: 0 0 22px;
+  margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -696,7 +688,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-bottom: 20px;
+  margin: 18px 0 20px;
 }
 
 .settings-avatar-img,
@@ -753,5 +745,30 @@ onBeforeUnmount(() => {
 
 .settings-message.is-success {
   color: var(--accent-strong);
+}
+
+@media (max-width: 760px) {
+  .settings-main {
+    max-width: 620px;
+  }
+
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-nav {
+    position: static;
+  }
+
+  .settings-nav-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .settings-nav-item {
+    flex: 1;
+    text-align: center;
+    white-space: nowrap;
+  }
 }
 </style>

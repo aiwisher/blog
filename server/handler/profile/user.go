@@ -5,6 +5,7 @@ import (
 	"blog/dao"
 	"blog/dao/auth"
 	"blog/dao/model"
+	"blog/handler/account"
 	"blog/handler/chat"
 	"blog/helper"
 	"errors"
@@ -18,7 +19,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -166,8 +166,34 @@ func (frontHandler) UploadMyAvatar(c *gin.Context) {
 	helper.Success(c, api.UploadAvatarResp{Avatar: url}, "头像上传成功")
 }
 
-// ChangePassword 修改当前登录用户的密码，修改成功后递增 token_version 使所有旧令牌失效。
-// 请求示例：PUT /user/password {"old_password":"old123","new_password":"new123"}
+// SendChangePasswordCode 向当前登录用户绑定邮箱发送修改密码验证码。
+// 请求示例：POST /user/password/code
+func (frontHandler) SendChangePasswordCode(c *gin.Context) {
+	info, ok := auth.Get(c)
+	if !ok {
+		helper.Error(c, 1, "请先登录")
+		return
+	}
+	var user model.User
+	if err := dao.Db.Select("id, email").First(&user, info.UID).Error; err != nil {
+		helper.Error(c, 1, "用户不存在")
+		return
+	}
+	email, err := helper.DecryptEmail(user.Email)
+	if err != nil {
+		helper.Error(c, 1, "验证码发送失败，请稍后重试")
+		return
+	}
+	expiresIn, devCode, errMsg := account.SendPasswordChangeEmailCode(email)
+	if errMsg != "" {
+		helper.Error(c, 1, errMsg)
+		return
+	}
+	helper.Success(c, api.SendChangePasswordCodeResp{ExpiresInSeconds: expiresIn, DevCode: devCode}, "验证码已发送")
+}
+
+// ChangePassword 修改当前登录用户的密码，需校验原密码和绑定邮箱验证码，修改成功后递增 token_version 使所有旧令牌失效。
+// 请求示例：PUT /user/password {"old_password":"old123","new_password":"new123","email_code":"123456"}
 func (frontHandler) ChangePassword(c *gin.Context) {
 	info, ok := auth.Get(c)
 	if !ok {
@@ -177,7 +203,7 @@ func (frontHandler) ChangePassword(c *gin.Context) {
 
 	var req api.ChangePasswordReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "请输入原密码和新密码")
+		helper.Error(c, 1, "请输入原密码、新密码和邮箱验证码")
 		return
 	}
 	if utf8.RuneCountInString(req.NewPassword) < 6 {
@@ -194,7 +220,7 @@ func (frontHandler) ChangePassword(c *gin.Context) {
 	}
 
 	var user model.User
-	if err := dao.Db.Select("id, password_hash").First(&user, info.UID).Error; err != nil {
+	if err := dao.Db.Select("id, email, password_hash").First(&user, info.UID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			helper.Error(c, 1, "用户不存在")
 			return
@@ -202,17 +228,26 @@ func (frontHandler) ChangePassword(c *gin.Context) {
 		helper.Error(c, 1, "修改密码失败，请稍后重试")
 		return
 	}
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword)) != nil {
+	if !helper.VerifyPassword(req.OldPassword, user.PasswordHash) {
 		helper.Error(c, 1, "原密码不正确")
 		return
 	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	email, err := helper.DecryptEmail(user.Email)
 	if err != nil {
 		helper.Error(c, 1, "修改密码失败，请稍后重试")
 		return
 	}
-	if err := dao.Db.Model(&model.User{}).Where("id = ?", user.ID).Update("password_hash", string(hash)).Error; err != nil {
+	if msg := account.VerifyPasswordChangeEmailCode(email, strings.TrimSpace(req.EmailCode)); msg != "" {
+		helper.Error(c, 1, msg)
+		return
+	}
+
+	hash, err := helper.HashPassword(req.NewPassword)
+	if err != nil {
+		helper.Error(c, 1, "修改密码失败，请稍后重试")
+		return
+	}
+	if err := dao.Db.Model(&model.User{}).Where("id = ?", user.ID).Update("password_hash", hash).Error; err != nil {
 		log.Printf("更新密码哈希失败 user_id=%d: %v", user.ID, err)
 		helper.Error(c, 1, "修改密码失败，请稍后重试")
 		return

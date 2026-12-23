@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -43,8 +42,9 @@ func (handler) ResetPassword(c *gin.Context) {
 		return
 	}
 
+	emailHash := helper.HashEmail(email)
 	var user model.User
-	err := dao.Db.Select("id").Where("email = ?", email).First(&user).Error
+	err := dao.Db.Select("id").Where("email_hash = ?", emailHash).First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// 未注册邮箱同样返回验证码错误，避免通过找回密码接口判断邮箱是否存在。
 		helper.Error(c, 1, "验证码错误")
@@ -56,12 +56,12 @@ func (handler) ResetPassword(c *gin.Context) {
 		return
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	hash, err := helper.HashPassword(req.NewPassword)
 	if err != nil {
 		helper.Error(c, 1, "重置密码失败，请稍后重试")
 		return
 	}
-	if err := dao.Db.Model(&model.User{}).Where("id = ?", user.ID).Update("password_hash", string(hash)).Error; err != nil {
+	if err := dao.Db.Model(&model.User{}).Where("id = ?", user.ID).Update("password_hash", hash).Error; err != nil {
 		log.Printf("重置密码更新失败 user_id=%d: %v", user.ID, err)
 		helper.Error(c, 1, "重置密码失败，请稍后重试")
 		return

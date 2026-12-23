@@ -4,6 +4,7 @@ import (
 	api "blog/api/chat"
 	"blog/dao"
 	"blog/dao/model"
+	"blog/helper"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1000,10 +1001,11 @@ func ListAdminUsers(keyword string, status int8, page, pageSize int) ([]api.Admi
 		query := dao.Db.Table("`user` AS u").
 			Joins("LEFT JOIN chat_user_states AS s ON s.user_id = u.id")
 		if kw != "" {
+			emailHash := helper.HashEmail(kw)
 			if idValue, err := strconv.ParseInt(kw, 10, 64); err == nil && idValue > 0 {
-				query = query.Where("(u.id = ? OR u.nickname LIKE ? OR u.email LIKE ?)", idValue, like, like)
+				query = query.Where("(u.id = ? OR u.nickname LIKE ? OR u.email_hash = ?)", idValue, like, emailHash)
 			} else {
-				query = query.Where("(u.nickname LIKE ? OR u.email LIKE ?)", like, like)
+				query = query.Where("(u.nickname LIKE ? OR u.email_hash = ?)", like, emailHash)
 			}
 		}
 		switch status {
@@ -1032,6 +1034,15 @@ func ListAdminUsers(keyword string, status int8, page, pageSize int) ([]api.Admi
 		Scan(&items).Error
 	if err != nil {
 		return nil, 0, err
+	}
+	for i := range items {
+		plainEmail, decErr := helper.DecryptEmail(items[i].Email)
+		if decErr != nil {
+			log.Printf("解密用户邮箱失败 user_id=%d: %v", items[i].UserID, decErr)
+			items[i].Email = ""
+			continue
+		}
+		items[i].Email = plainEmail
 	}
 	return items, total, nil
 }

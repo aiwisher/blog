@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -106,6 +107,25 @@ func ValidateJWTConfig() error {
 		return fmt.Errorf("JWT_SECRET 长度不足：当前 %d 字节，至少需要 32 字节", len(c.Secret))
 	}
 	return nil
+}
+
+// GetDataEncryptionKey 读取并解码 Base64 编码的数据加解密密钥。
+// 解码后长度必须为 16、24 或 32 字节，分别对应 AES-128、AES-192、AES-256。
+func GetDataEncryptionKey() ([]byte, error) {
+	raw := strings.TrimSpace(os.Getenv("DATA_ENCRYPTION_KEY"))
+	if raw == "" {
+		return nil, errors.New("DATA_ENCRYPTION_KEY 未配置")
+	}
+	key, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, errors.New("DATA_ENCRYPTION_KEY 必须是合法的 Base64 字符串")
+	}
+	switch len(key) {
+	case 16, 24, 32:
+		return key, nil
+	default:
+		return nil, fmt.Errorf("DATA_ENCRYPTION_KEY 长度错误：解码后为 %d 字节，应为 16、24 或 32 字节", len(key))
+	}
 }
 
 // GetAllowedCORSOrigins 返回允许跨域访问的前端 Origin 白名单（小写、不带末尾斜杠）。

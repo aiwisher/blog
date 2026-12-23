@@ -51,7 +51,7 @@ func (handler) CreateHandoffTicket(c *gin.Context) {
 	}
 
 	var u model.User
-	if err := dao.Db.Select("id, nickname, email, role").First(&u, info.UID).Error; err != nil {
+	if err := dao.Db.Select("id, nickname, role").First(&u, info.UID).Error; err != nil {
 		helper.Error(c, 1, "用户不存在")
 		return
 	}
@@ -78,7 +78,6 @@ func (handler) CreateHandoffTicket(c *gin.Context) {
 			ID:       u.ID,
 			Token:    token,
 			Nickname: u.Nickname,
-			Email:    u.Email,
 			Role:     u.Role,
 		},
 		expiresAt: now.Add(handoffTicketTTL),

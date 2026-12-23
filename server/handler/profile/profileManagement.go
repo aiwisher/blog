@@ -42,6 +42,12 @@ func (adminHandler) GetProfile(c *gin.Context) {
 		helper.Error(c, 1, "获取个人信息失败")
 		return
 	}
+	email, err := helper.DecryptEmail(user.Email)
+	if err != nil {
+		helper.Error(c, 1, "获取个人信息失败")
+		return
+	}
+	user.Email = email
 	helper.Success(c, buildProfileResp(user, profile), "获取个人信息成功")
 }
 
@@ -205,6 +211,12 @@ func (adminHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 	user.Nickname = newNickname
+	email, err := helper.DecryptEmail(user.Email)
+	if err != nil {
+		helper.Error(c, 1, "保存失败，请稍后重试")
+		return
+	}
+	user.Email = email
 	helper.Success(c, buildProfileResp(user, profile), "个人信息已更新")
 }
 

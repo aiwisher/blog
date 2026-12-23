@@ -33,6 +33,7 @@ func newUser(db *gorm.DB, opts ...gen.DOOption) user {
 	_user.PasswordHash = field.NewString(tableName, "password_hash")
 	_user.Role = field.NewInt32(tableName, "role")
 	_user.CreatedAt = field.NewTime(tableName, "created_at")
+	_user.EmailHash = field.NewString(tableName, "email_hash")
 
 	_user.fillFieldMap()
 
@@ -45,11 +46,12 @@ type user struct {
 
 	ALL          field.Asterisk
 	ID           field.Int64  // 主键ID
-	Nickname     field.String // 用户昵称
-	Email        field.String // 绑定邮箱
-	PasswordHash field.String // bcrypt 哈希，禁止存明文
+	Nickname     field.String // 用户昵称（展示昵称，允许重名）
+	Email        field.String // 绑定邮箱（AES-256-GCM 密文，登录账号）
+	PasswordHash field.String // 密码 SHA-256 摘要 + bcrypt 哈希，禁止存明文
 	Role         field.Int32  // 0 读者 1 管理员
-	CreatedAt    field.Time
+	CreatedAt    field.Time   // 注册时间
+	EmailHash    field.String // 邮箱查找哈希（SHA-256）
 
 	fieldMap map[string]field.Expr
 }
@@ -72,6 +74,7 @@ func (u *user) updateTableName(table string) *user {
 	u.PasswordHash = field.NewString(table, "password_hash")
 	u.Role = field.NewInt32(table, "role")
 	u.CreatedAt = field.NewTime(table, "created_at")
+	u.EmailHash = field.NewString(table, "email_hash")
 
 	u.fillFieldMap()
 
@@ -96,13 +99,14 @@ func (u *user) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (u *user) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 6)
+	u.fieldMap = make(map[string]field.Expr, 7)
 	u.fieldMap["id"] = u.ID
 	u.fieldMap["nickname"] = u.Nickname
 	u.fieldMap["email"] = u.Email
 	u.fieldMap["password_hash"] = u.PasswordHash
 	u.fieldMap["role"] = u.Role
 	u.fieldMap["created_at"] = u.CreatedAt
+	u.fieldMap["email_hash"] = u.EmailHash
 }
 
 func (u user) clone(db *gorm.DB) user {

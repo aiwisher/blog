@@ -1,4 +1,5 @@
 import { request } from "./request";
+import { sha256Hex } from "../utils/passwordDigest";
 
 export function fetchArticles(page, pageSize, categoryId = 0, tagId = 0, keyword = "") {
   const params = new URLSearchParams({ page, pageSize });
@@ -79,25 +80,40 @@ export function fetchSiteConfig() {
   return request("/get_site_config");
 }
 
-export function changePassword(payload) {
-  return request("/user/password", { method: "PUT", body: payload });
-}
-
-export function sendChangeEmailCode({ email, captchaId, captchaCode }) {
-  return request("/user/email/code", {
-    method: "POST",
+export async function changePassword(payload) {
+  const oldPasswordDigest = await sha256Hex(payload.old_password);
+  const newPasswordDigest = await sha256Hex(payload.new_password);
+  return request("/user/password", {
+    method: "PUT",
     body: {
-      email,
-      captcha_id: captchaId,
-      captcha_code: captchaCode,
+      old_password: oldPasswordDigest,
+      new_password: newPasswordDigest,
+      email_code: payload.email_code,
     },
   });
 }
 
-export function changeEmail(payload) {
-  return request("/user/email", { method: "PUT", body: payload });
+export function sendChangePasswordCode() {
+  return request("/user/password/code", { method: "POST" });
 }
 
-export function deleteAccount(payload) {
-  return request("/user/account/delete", { method: "POST", body: payload });
+export function sendChangeEmailCode({ email }) {
+  return request("/user/email/code", {
+    method: "POST",
+    body: {
+      email,
+    },
+  });
+}
+
+export async function changeEmail(payload) {
+  const passwordDigest = await sha256Hex(payload.current_password);
+  return request("/user/email", {
+    method: "PUT",
+    body: {
+      new_email: payload.new_email,
+      email_code: payload.email_code,
+      current_password: passwordDigest,
+    },
+  });
 }

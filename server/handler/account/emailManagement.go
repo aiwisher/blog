@@ -31,9 +31,10 @@ const (
 
 // 邮箱验证码按用途隔离存储，避免注册验证码被用于重置密码等其他流程。
 const (
-	emailPurposeRegister = "register"
-	emailPurposeReset    = "reset"
-	emailPurposeChange   = "change_email"
+	emailPurposeRegister       = "register"
+	emailPurposeReset          = "reset"
+	emailPurposeChange         = "change_email"
+	emailPurposeChangePassword = "change_password"
 )
 
 type emailCodeEntry struct {
@@ -99,41 +100,45 @@ func emailCodeSubjectBody(purpose, code string) (string, string) {
 	case emailPurposeChange:
 		return "【我的博客】换绑邮箱验证码",
 			fmt.Sprintf("你的换绑邮箱验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
+	case emailPurposeChangePassword:
+		return "【我的博客】修改密码验证码",
+			fmt.Sprintf("你的修改密码验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	default:
 		return "【我的博客】注册验证码",
 			fmt.Sprintf("你的注册验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	}
 }
 
-// deliverEmailCode 发送或模拟发送验证码并生成响应；deliver=false 时不真正发信（防枚举占位用）。
-func deliverEmailCode(purpose, email, code string, deliver bool) (api.SendEmailCodeResp, string) {
-	resp := api.SendEmailCodeResp{ExpiresInSeconds: int(emailCodeTTL.Seconds())}
+// deliverEmailCode 发送或模拟发送验证码；deliver=false 时不真正发信（防枚举占位用）。
+func deliverEmailCode(purpose, email, code string, deliver bool) (int, string, string) {
+	expiresIn := int(emailCodeTTL.Seconds())
 	cfg := config.GetEmailConfig()
+	devCode := ""
 	if cfg.DevMode {
-		resp.DevCode = code
+		devCode = code
 	}
 	if !deliver {
-		return resp, ""
+		return expiresIn, devCode, ""
 	}
 	if cfg.DevMode {
 		log.Printf("【模拟邮件】邮箱 %s 的验证码：%s（%d 分钟内有效）", email, code, int(emailCodeTTL.Minutes()))
-		return resp, ""
+		return expiresIn, devCode, ""
 	}
 	subject, body := emailCodeSubjectBody(purpose, code)
 	if err := sendVerificationEmail(cfg, email, subject, body); err != nil {
 		discardEmailCode(purpose, email)
 		log.Printf("发送邮箱验证码失败(%s): %v", email, err)
-		return api.SendEmailCodeResp{}, "验证码发送失败，请稍后重试"
+		return 0, "", "验证码发送失败，请稍后重试"
 	}
-	return resp, ""
+	return expiresIn, devCode, ""
 }
 
-// SendEmailCode 在图形验证码校验通过后向邮箱发送注册验证码。
-// 请求示例：POST /send_email_code {"email":"a@b.com","captcha_id":"...","captcha_code":"Ab3d"}
+// SendEmailCode 向邮箱发送注册验证码。
+// 请求示例：POST /send_email_code {"email":"a@b.com"}
 func (handler) SendEmailCode(c *gin.Context) {
 	var req api.SendEmailCodeReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "请输入邮箱地址和图形验证码")
+		helper.Error(c, 1, "请输入邮箱地址")
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
@@ -141,16 +146,12 @@ func (handler) SendEmailCode(c *gin.Context) {
 		helper.Error(c, 1, "请输入正确的邮箱地址")
 		return
 	}
-	captchaCode := strings.TrimSpace(req.CaptchaCode)
-	if msg := verifyCaptcha(strings.TrimSpace(req.CaptchaID), captchaCode); msg != "" {
-		helper.Error(c, 1, msg)
-		return
-	}
 
 	// 查询邮箱是否已被绑定：已绑定邮箱同样生成占位验证码并返回相同成功响应，
 	// 只是不真正发送，避免攻击者通过接口提示枚举已注册邮箱。
+	emailHash := helper.HashEmail(email)
 	var bound int64
-	if err := dao.Db.Model(&model.User{}).Where("email = ?", email).Count(&bound).Error; err != nil {
+	if err := dao.Db.Model(&model.User{}).Where("email_hash = ?", emailHash).Count(&bound).Error; err != nil {
 		helper.Error(c, 1, "验证码发送失败，请稍后重试")
 		return
 	}
@@ -160,21 +161,21 @@ func (handler) SendEmailCode(c *gin.Context) {
 		helper.Error(c, 1, errMsg)
 		return
 	}
-	resp, errMsg := deliverEmailCode(emailPurposeRegister, email, code, bound == 0)
+	expiresIn, devCode, errMsg := deliverEmailCode(emailPurposeRegister, email, code, bound == 0)
 	if errMsg != "" {
 		helper.Error(c, 1, errMsg)
 		return
 	}
-	helper.Success(c, resp, "验证码已发送")
+	helper.Success(c, api.SendEmailCodeResp{ExpiresInSeconds: expiresIn, DevCode: devCode}, "验证码已发送")
 }
 
-// SendResetPasswordCode 在图形验证码校验通过后向已绑定邮箱发送找回密码验证码；
+// SendResetPasswordCode 向已绑定邮箱发送找回密码验证码；
 // 未注册邮箱同样返回成功响应，避免通过接口枚举已注册邮箱。
-// 请求示例：POST /send_reset_password_code {"email":"a@b.com","captcha_id":"...","captcha_code":"Ab3d"}
+// 请求示例：POST /send_reset_password_code {"email":"a@b.com"}
 func (handler) SendResetPasswordCode(c *gin.Context) {
 	var req api.SendResetPasswordCodeReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "请输入邮箱地址和图形验证码")
+		helper.Error(c, 1, "请输入邮箱地址")
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
@@ -182,14 +183,10 @@ func (handler) SendResetPasswordCode(c *gin.Context) {
 		helper.Error(c, 1, "请输入正确的邮箱地址")
 		return
 	}
-	captchaCode := strings.TrimSpace(req.CaptchaCode)
-	if msg := verifyCaptcha(strings.TrimSpace(req.CaptchaID), captchaCode); msg != "" {
-		helper.Error(c, 1, msg)
-		return
-	}
 
+	emailHash := helper.HashEmail(email)
 	var bound int64
-	if err := dao.Db.Model(&model.User{}).Where("email = ?", email).Count(&bound).Error; err != nil {
+	if err := dao.Db.Model(&model.User{}).Where("email_hash = ?", emailHash).Count(&bound).Error; err != nil {
 		helper.Error(c, 1, "验证码发送失败，请稍后重试")
 		return
 	}
@@ -198,12 +195,12 @@ func (handler) SendResetPasswordCode(c *gin.Context) {
 		helper.Error(c, 1, errMsg)
 		return
 	}
-	resp, errMsg := deliverEmailCode(emailPurposeReset, email, code, bound > 0)
+	expiresIn, devCode, errMsg := deliverEmailCode(emailPurposeReset, email, code, bound > 0)
 	if errMsg != "" {
 		helper.Error(c, 1, errMsg)
 		return
 	}
-	helper.Success(c, api.SendResetPasswordCodeResp{ExpiresInSeconds: resp.ExpiresInSeconds, DevCode: resp.DevCode}, "验证码已发送")
+	helper.Success(c, api.SendResetPasswordCodeResp{ExpiresInSeconds: expiresIn, DevCode: devCode}, "验证码已发送")
 }
 
 // VerifyEmailCode 校验注册邮箱验证码是否正确，不消费验证码，方便前端在提交前单独校验。
@@ -234,6 +231,20 @@ func (handler) VerifyEmailCode(c *gin.Context) {
 // verifyEmailCode 校验并消费注册邮箱验证码：通过返回空串，失败返回给用户看的错误提示。
 func verifyEmailCode(email, code string) string {
 	return checkEmailCode(emailPurposeRegister, email, code, true)
+}
+
+// SendPasswordChangeEmailCode 向当前用户绑定邮箱发送修改密码验证码。
+func SendPasswordChangeEmailCode(email string) (int, string, string) {
+	code, errMsg := reserveEmailCode(emailPurposeChangePassword, email, time.Now())
+	if errMsg != "" {
+		return 0, "", errMsg
+	}
+	return deliverEmailCode(emailPurposeChangePassword, email, code, true)
+}
+
+// VerifyPasswordChangeEmailCode 校验并消费修改密码邮箱验证码，通过返回空串。
+func VerifyPasswordChangeEmailCode(email, code string) string {
+	return checkEmailCode(emailPurposeChangePassword, email, code, true)
 }
 
 // checkEmailCode 校验指定用途的邮箱验证码，consume 为 true 时校验通过后立即删除，保证只能使用一次。

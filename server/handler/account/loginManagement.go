@@ -10,13 +10,11 @@ import (
 	"blog/helper"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var emailPattern = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
@@ -25,67 +23,35 @@ func isValidEmail(email string) bool {
 	return len(email) <= 128 && emailPattern.MatchString(email)
 }
 
-// parseAccountID 判断登录标识是否为纯数字账号 ID。
-func parseAccountID(account string) (int64, bool) {
-	if account == "" {
-		return 0, false
-	}
-	for _, r := range account {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-	}
-	id, err := strconv.ParseInt(account, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
-}
-
-// Login 校验邮箱或账号、密码和图形验证码，成功后签发 JWT。
-// 请求示例：POST /login {"email":"a@b.com","password":"123456","captcha_id":"...","captcha_code":"Ab3d"}
-// 也可用账号登录：{"email":"6434024228", ...}
+// Login 校验邮箱摘要和密码摘要，成功后签发 JWT。
+// 请求示例：POST /login {"email_hash":"<邮箱的 SHA-256 十六进制摘要>","password":"<密码的 SHA-256 十六进制摘要>"}
 func (handler) Login(c *gin.Context) {
 	var req api.LoginReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.Error(c, 1, "邮箱（或账号）、密码和图形验证码不能为空")
+		helper.Error(c, 1, "邮箱和密码不能为空")
 		return
 	}
 
-	account := strings.ToLower(strings.TrimSpace(req.Email))
-	isEmail := isValidEmail(account)
-	accountID, isAccountID := parseAccountID(account)
-	if !isEmail && !isAccountID {
-		helper.Error(c, 1, "请输入正确的邮箱或账号")
+	emailHash := strings.ToLower(strings.TrimSpace(req.EmailHash))
+	if len(emailHash) != 64 {
+		helper.Error(c, 1, "邮箱或密码错误")
 		return
 	}
 	clientIP := c.ClientIP()
-	if !chat.LoginAttemptAllowed(clientIP, account) {
+	if !chat.LoginAttemptAllowed(clientIP, emailHash) {
 		helper.Error(c, 1, "登录失败次数过多，请稍后再试")
-		return
-	}
-	captchaCode := strings.TrimSpace(req.CaptchaCode)
-	if msg := verifyCaptcha(strings.TrimSpace(req.CaptchaID), captchaCode); msg != "" {
-		helper.Error(c, 1, msg)
 		return
 	}
 
 	var u model.User
-	query := dao.Db.WithContext(c.Request.Context())
-	var err error
-	if isEmail {
-		err = query.Where("email = ?", account).First(&u).Error
-	} else {
-		err = query.Where("id = ?", accountID).First(&u).Error
-	}
-	// 账号不存在和密码错误必须返回同一条提示，避免攻击者批量枚举账号。
-	// bcrypt.CompareHashAndPassword 返回 nil 才表示密码匹配。
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
-		chat.MarkLoginFailure(clientIP, account)
-		helper.Error(c, 1, "邮箱、账号或密码错误")
+	err := dao.Db.WithContext(c.Request.Context()).Where("email_hash = ?", emailHash).First(&u).Error
+	// 邮箱不存在和密码错误必须返回同一条提示，避免攻击者批量枚举账号。
+	if err != nil || !helper.VerifyPassword(req.Password, u.PasswordHash) {
+		chat.MarkLoginFailure(clientIP, emailHash)
+		helper.Error(c, 1, "邮箱或密码错误")
 		return
 	}
-	chat.ClearLoginFailures(clientIP, account)
+	chat.ClearLoginFailures(clientIP, emailHash)
 
 	currentVer := chat.GetTokenVersion(u.ID)
 	if status, msg := chat.CheckAuthState(u.ID, currentVer); status != 0 {
@@ -120,13 +86,12 @@ func (handler) Login(c *gin.Context) {
 	}
 
 	uid := u.ID
-	chat.RecordAudit(uid, "login", "user", &uid, map[string]any{"account": maskAccount(account)}, clientIP)
+	chat.RecordAudit(uid, "login", "user", &uid, map[string]any{"account": maskAccount(emailHash)}, clientIP)
 
 	helper.Success(c, api.LoginResp{
 		ID:       u.ID,
 		Token:    signedToken,
 		Nickname: u.Nickname,
-		Email:    u.Email,
 		Role:     u.Role,
 	}, "登录成功")
 }

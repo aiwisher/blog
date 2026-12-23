@@ -12,12 +12,13 @@ const TableNameUser = "user"
 
 // User 用户表
 type User struct {
-	ID           int64     `gorm:"column:id;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`                        // 主键ID
-	Nickname     string    `gorm:"column:nickname;not null;comment:用户昵称" json:"nickname"`                                 // 用户昵称
-	Email        string    `gorm:"column:email;type:varchar(128);not null;uniqueIndex:uk_email;comment:绑定邮箱" json:"email"` // 绑定邮箱
-	PasswordHash string    `gorm:"column:password_hash;not null;comment:bcrypt 哈希，禁止存明文" json:"password_hash"`            // bcrypt 哈希，禁止存明文
-	Role         int32     `gorm:"column:role;not null;comment:0 读者 1 管理员" json:"role"`                                       // 0 读者 1 管理员
-	CreatedAt    time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	ID           int64     `gorm:"column:id;type:bigint;primaryKey;autoIncrement:true;comment:主键ID" json:"id"`                                             // 主键ID
+	Nickname     string    `gorm:"column:nickname;type:varchar(64);not null;comment:用户昵称（展示昵称，允许重名）" json:"nickname"`                                      // 用户昵称（展示昵称，允许重名）
+	Email        string    `gorm:"column:email;type:varchar(255);not null;uniqueIndex:uk_email,priority:1;comment:绑定邮箱（AES-256-GCM 密文，登录账号）" json:"email"` // 绑定邮箱（AES-256-GCM 密文，登录账号）
+	PasswordHash string    `gorm:"column:password_hash;type:varchar(255);not null;comment:密码 SHA-256 摘要 + bcrypt 哈希，禁止存明文" json:"password_hash"`           // 密码 SHA-256 摘要 + bcrypt 哈希，禁止存明文
+	Role         int32     `gorm:"column:role;type:tinyint;not null;comment:0 读者 1 管理员" json:"role"`                                                       // 0 读者 1 管理员
+	CreatedAt    time.Time `gorm:"column:created_at;type:datetime;not null;default:CURRENT_TIMESTAMP;comment:注册时间" json:"created_at"`                      // 注册时间
+	EmailHash    string    `gorm:"column:email_hash;type:varchar(64);uniqueIndex:uk_email_hash,priority:1;comment:邮箱查找哈希（SHA-256）" json:"email_hash"`      // 邮箱查找哈希（SHA-256）
 }
 
 // TableName User's table name

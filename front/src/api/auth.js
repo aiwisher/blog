@@ -1,38 +1,34 @@
 import { request } from "./request";
+import { sha256Hex } from "../utils/passwordDigest";
 
-export function login(email, password, captchaId, captchaCode) {
+export async function login(email, password) {
+  const emailDigest = await sha256Hex(email.trim().toLowerCase());
+  const passwordDigest = await sha256Hex(password);
   return request("/login", {
     method: "POST",
     body: {
-      email,
-      password,
-      captcha_id: captchaId,
-      captcha_code: captchaCode,
+      email_hash: emailDigest,
+      password: passwordDigest,
     },
   });
 }
 
-export function fetchCaptcha() {
-  return request("/captcha");
-}
-
-export function sendEmailCode({ email, captchaId, captchaCode }) {
+export function sendEmailCode({ email }) {
   return request("/send_email_code", {
     method: "POST",
     body: {
       email,
-      captcha_id: captchaId,
-      captcha_code: captchaCode,
     },
   });
 }
 
-export function register({ nickname, password, email, emailCode }) {
+export async function register({ nickname, password, email, emailCode }) {
+  const passwordDigest = await sha256Hex(password);
   return request("/register", {
     method: "POST",
     body: {
       nickname,
-      password,
+      password: passwordDigest,
       email,
       email_code: emailCode,
     },
@@ -44,24 +40,23 @@ export function createAdminHandoffTicket() {
   return request("/admin/handoff/ticket", { method: "POST" });
 }
 
-export function sendResetPasswordCode({ email, captchaId, captchaCode }) {
+export function sendResetPasswordCode({ email }) {
   return request("/send_reset_password_code", {
     method: "POST",
     body: {
       email,
-      captcha_id: captchaId,
-      captcha_code: captchaCode,
     },
   });
 }
 
-export function resetPassword({ email, emailCode, newPassword }) {
+export async function resetPassword({ email, emailCode, newPassword }) {
+  const newPasswordDigest = await sha256Hex(newPassword);
   return request("/reset_password", {
     method: "POST",
     body: {
       email,
       email_code: emailCode,
-      new_password: newPassword,
+      new_password: newPasswordDigest,
     },
   });
 }

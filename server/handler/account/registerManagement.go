@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -22,7 +21,7 @@ const (
 	maxNicknameLength = 30
 )
 
-// Register 注册新账号：校验参数、邮箱唯一性和邮箱验证码，生成唯一十位数字 ID，密码用 bcrypt 加密后入库。
+// Register 注册新账号：校验参数、邮箱唯一性和邮箱验证码，生成唯一十位数字 ID，密码用 HMAC-SHA256 + bcrypt 处理后入库。
 // 昵称只作为展示使用，允许重名；账号之间靠系统生成的 ID 区分，登录统一使用邮箱。
 // 请求示例：POST /register {"nickname":"小明","password":"123456","email":"a@b.com","email_code":"123456"}
 func (handler) Register(c *gin.Context) {
@@ -64,9 +63,10 @@ func (handler) Register(c *gin.Context) {
 		return
 	}
 
-	// 邮箱是唯一登录账号，不能与其他账号重复绑定。
+	// 邮箱是唯一登录账号，通过查询哈希判断是否重复绑定。
+	emailHash := helper.HashEmail(email)
 	var bound int64
-	if err := dao.Db.Model(&model.User{}).Where("email = ?", email).Count(&bound).Error; err != nil {
+	if err := dao.Db.Model(&model.User{}).Where("email_hash = ?", emailHash).Count(&bound).Error; err != nil {
 		helper.Error(c, 1, "注册失败，请稍后重试")
 		return
 	}
@@ -80,7 +80,7 @@ func (handler) Register(c *gin.Context) {
 		return
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := helper.HashPassword(req.Password)
 	if err != nil {
 		helper.Error(c, 1, "注册失败，请稍后重试")
 		return
@@ -109,11 +109,17 @@ func (handler) Register(c *gin.Context) {
 		return
 	}
 
+	encryptedEmail, err := helper.EncryptEmail(email)
+	if err != nil {
+		helper.Error(c, 1, "注册失败，请稍后重试")
+		return
+	}
 	user := model.User{
 		ID:           accountID,
 		Nickname:     nickname,
-		Email:        email,
-		PasswordHash: string(hash),
+		Email:        encryptedEmail,
+		EmailHash:    emailHash,
+		PasswordHash: hash,
 		Role:         0,
 	}
 	if err := dao.Db.Create(&user).Error; err != nil {
@@ -126,7 +132,7 @@ func (handler) Register(c *gin.Context) {
 	helper.Success(c, api.RegisterResp{
 		ID:       user.ID,
 		Nickname: user.Nickname,
-		Email:    user.Email,
+		Email:    email,
 	}, "注册成功")
 }
 

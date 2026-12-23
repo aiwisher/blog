@@ -151,7 +151,7 @@ async function onUserAction(key) {
       // 忽略退出接口异常
     }
     clearAuth();
-    router.replace({ name: "admin-login" });
+    window.location.href = FRONT_URL ? `${FRONT_URL}/` : "/";
   }
 }
 

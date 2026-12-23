@@ -19,6 +19,7 @@ func registerProfile(r *gin.Engine, admin *gin.RouterGroup) {
 	userGroup.Use(middleware.AuthRequired)
 	userGroup.PUT("/profile", profile.Front.UpdateMyProfile)
 	userGroup.POST("/avatar", profile.Front.UploadMyAvatar)
+	userGroup.POST("/password/code", profile.Front.SendChangePasswordCode)
 	userGroup.PUT("/password", profile.Front.ChangePassword)
 
 	// 后台个人资料管理。

@@ -43,7 +43,7 @@ type FrontProfileResp struct {
 type MyProfileResp struct {
 	UserID   int64  `json:"user_id" description:"用户 ID"`
 	Nickname string `json:"nickname" description:"用户昵称"`
-	Email    string `json:"email" description:"用户绑定邮箱"`
+	Email    string `json:"email" description:"脱敏后的绑定邮箱"`
 	Avatar   string `json:"avatar" description:"用户头像地址"`
 }
 
@@ -69,12 +69,22 @@ type UploadAvatarResp struct {
 
 // ChangePasswordReq 是修改密码请求体。
 type ChangePasswordReq struct {
-	OldPassword string `json:"old_password" binding:"required" description:"当前登录密码"`
-	NewPassword string `json:"new_password" binding:"required" description:"新登录密码"`
+	OldPassword string `json:"old_password" binding:"required" description:"当前登录密码的 SHA-256 摘要"`
+	NewPassword string `json:"new_password" binding:"required" description:"新密码的 SHA-256 十六进制摘要"`
+	EmailCode   string `json:"email_code" binding:"required" description:"发送到绑定邮箱的修改密码验证码"`
 }
 
 // ChangePasswordResp 是修改密码响应。
 type ChangePasswordResp struct{}
+
+// SendChangePasswordCodeReq 无请求参数。
+type SendChangePasswordCodeReq struct{}
+
+// SendChangePasswordCodeResp 是发送修改密码邮箱验证码的响应。
+type SendChangePasswordCodeResp struct {
+	ExpiresInSeconds int    `json:"expires_in_seconds" description:"验证码有效期，单位秒"`
+	DevCode          string `json:"dev_code,omitempty" description:"开发模式下返回的验证码明文，生产环境不返回"`
+}
 
 // AdminGetProfileReq 无请求参数。
 type AdminGetProfileReq struct{}
