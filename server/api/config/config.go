@@ -9,6 +9,7 @@ type ConfigSaveReq struct {
 	Name      string `json:"name" binding:"required" description:"配置项名称"`
 	Value     string `json:"value" description:"配置项的值"`
 	GroupName string `json:"group_name" description:"配置项所属分组"`
+	Remarks   string `json:"remarks" description:"配置备注，说明含义、单位与使用位置"`
 }
 
 // ConfigItem 是后台配置列表中的配置项。
@@ -17,6 +18,7 @@ type ConfigItem struct {
 	Name      string `json:"name" description:"配置项名称"`
 	Value     string `json:"value" description:"配置项的值"`
 	GroupName string `json:"group_name" description:"配置项所属分组"`
+	Remarks   string `json:"remarks" description:"配置备注，说明含义、单位与使用位置"`
 }
 
 // AdminConfigListReq 是后台配置列表查询参数。

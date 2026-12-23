@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	maxConfigNameLength  = 128
-	maxConfigGroupLength = 64
-	maxConfigValueBytes  = 65535
+	maxConfigNameLength    = 128
+	maxConfigGroupLength   = 64
+	maxConfigValueBytes    = 65535
+	maxConfigRemarksLength = 500
 )
 
 // List 查询配置列表，支持按配置名模糊搜索、按所属分组精确筛选。
@@ -53,7 +54,7 @@ func (adminHandler) List(c *gin.Context) {
 	}
 	items := make([]api.ConfigItem, 0, len(list))
 	for _, item := range list {
-		items = append(items, api.ConfigItem{ID: item.ID, Name: item.Name, Value: item.Value, GroupName: item.GroupName})
+		items = append(items, api.ConfigItem{ID: item.ID, Name: item.Name, Value: item.Value, GroupName: item.GroupName, Remarks: item.Remarks})
 	}
 	helper.Success(c, api.ConfigListResp{List: items, Groups: groups}, "获取配置列表成功")
 }
@@ -67,7 +68,7 @@ func (adminHandler) Create(c *gin.Context) {
 		return
 	}
 
-	name, value, groupName, msg := normalizeConfigInput(req)
+	name, value, groupName, remarks, msg := normalizeConfigInput(req)
 	if msg != "" {
 		helper.Error(c, 1, msg)
 		return
@@ -94,6 +95,7 @@ func (adminHandler) Create(c *gin.Context) {
 		Name:      name,
 		Value:     value,
 		GroupName: groupName,
+		Remarks:   remarks,
 	}
 	if err := dao.Db.Create(&config).Error; err != nil {
 		helper.Error(c, 1, "新增配置失败")
@@ -118,7 +120,7 @@ func (adminHandler) Update(c *gin.Context) {
 		helper.Error(c, 1, "配置名不能为空")
 		return
 	}
-	name, value, groupName, msg := normalizeConfigInput(req)
+	name, value, groupName, remarks, msg := normalizeConfigInput(req)
 	if msg != "" {
 		helper.Error(c, 1, msg)
 		return
@@ -138,10 +140,10 @@ func (adminHandler) Update(c *gin.Context) {
 			helper.Error(c, 1, "系统内置配置不允许修改配置名")
 			return
 		}
-		if groupName != config.GroupName {
-			helper.Error(c, 1, "系统内置配置不允许修改所属分组")
-			return
-		}
+	}
+	if groupName != config.GroupName {
+		helper.Error(c, 1, "配置所属分组不允许修改")
+		return
 	}
 	if isSecretConfigName(name) {
 		helper.Error(c, 1, "密钥、密码、令牌等敏感数据禁止存入配置表")
@@ -164,6 +166,7 @@ func (adminHandler) Update(c *gin.Context) {
 			"name":       name,
 			"value":      value,
 			"group_name": groupName,
+			"remarks":    remarks,
 		}).Error; err != nil {
 		helper.Error(c, 1, "修改配置失败")
 		return
@@ -206,28 +209,32 @@ func (adminHandler) Delete(c *gin.Context) {
 
 // normalizeConfigInput 校验并规范化配置名、配置值和所属分组。
 // 配置值保留原始内容不做裁剪，避免破坏 JSON、多行文本等格式。
-func normalizeConfigInput(req api.ConfigSaveReq) (string, string, string, string) {
+func normalizeConfigInput(req api.ConfigSaveReq) (string, string, string, string, string) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		return "", "", "", "配置名不能为空"
+		return "", "", "", "", "配置名不能为空"
 	}
 	if utf8.RuneCountInString(name) > maxConfigNameLength {
-		return "", "", "", "配置名不能超过 128 个字符"
+		return "", "", "", "", "配置名不能超过 128 个字符"
 	}
 	if strings.TrimSpace(req.Value) == "" {
-		return "", "", "", "配置值不能为空"
+		return "", "", "", "", "配置值不能为空"
 	}
 	if len(req.Value) > maxConfigValueBytes {
-		return "", "", "", "配置值过长"
+		return "", "", "", "", "配置值过长"
 	}
 	groupName := strings.TrimSpace(req.GroupName)
 	if groupName == "" {
-		return "", "", "", "所属分组不能为空"
+		return "", "", "", "", "所属分组不能为空"
 	}
 	if utf8.RuneCountInString(groupName) > maxConfigGroupLength {
-		return "", "", "", "所属分组不能超过 64 个字符"
+		return "", "", "", "", "所属分组不能超过 64 个字符"
 	}
-	return name, req.Value, groupName, ""
+	remarks := strings.TrimSpace(req.Remarks)
+	if utf8.RuneCountInString(remarks) > maxConfigRemarksLength {
+		return "", "", "", "", "配置备注不能超过 500 个字符"
+	}
+	return name, req.Value, groupName, remarks, ""
 }
 
 // isBuiltinConfigName 判断是否为系统内置配置，内置配置只允许修改值，不允许改名或删除。

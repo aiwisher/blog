@@ -32,7 +32,7 @@ const stats = ref({ total: 0, groups: 0 });
 const modalVisible = ref(false);
 const saving = ref(false);
 const deletingId = ref(0);
-const form = reactive({ id: 0, name: "", value: "", groupName: "" });
+const form = reactive({ id: 0, name: "", value: "", groupName: "", remarks: "" });
 
 const groupOptions = computed(() =>
   groups.value.map((name) => ({ label: name, value: name }))
@@ -40,13 +40,19 @@ const groupOptions = computed(() =>
 
 const columns = [
   { title: "ID", key: "id", width: 80 },
-  { title: "配置名", key: "name", width: 200 },
+  { title: "配置名", key: "name", width: 220 },
+  {
+    title: "备注",
+    key: "remarks",
+    width: 360,
+    ellipsis: { tooltip: true },
+  },
   {
     title: "配置值",
     key: "value",
     ellipsis: { tooltip: true },
   },
-  { title: "所属分组", key: "group_name", width: 160 },
+  { title: "所属分组", key: "group_name", width: 140 },
   {
     title: "操作",
     key: "actions",
@@ -137,6 +143,7 @@ function openCreate() {
   form.name = "";
   form.value = "";
   form.groupName = "";
+  form.remarks = "";
   modalVisible.value = true;
 }
 
@@ -145,6 +152,7 @@ function openEdit(row) {
   form.name = row.name;
   form.value = row.value;
   form.groupName = row.group_name;
+  form.remarks = row.remarks || "";
   modalVisible.value = true;
 }
 
@@ -168,7 +176,7 @@ async function submit() {
   }
   saving.value = true;
   try {
-    const payload = { name, value: form.value, group_name: groupName };
+    const payload = { name, value: form.value, group_name: groupName, remarks: form.remarks.trim() };
     if (form.id > 0) {
       await updateAdminConfig(form.id, payload);
       message.success("修改配置成功");
@@ -250,7 +258,7 @@ onMounted(() => {
       :loading="loading"
       :row-key="(row) => row.id"
       :single-line="false"
-      :scroll-x="900"
+      :scroll-x="1200"
     />
 
     <n-modal
@@ -270,11 +278,28 @@ onMounted(() => {
           />
         </n-form-item>
         <n-form-item label="所属分组" style="margin-top: 14px">
-          <n-input
+          <n-select
             v-model:value="form.groupName"
-            placeholder="请输入所属分组，如 site"
-            :maxlength="64"
+            :options="groupOptions"
+            :disabled="form.id > 0"
+            filterable
+            tag
+            clearable
+            :placeholder="
+              form.id > 0
+                ? '所属分组创建后不可修改'
+                : '选择现有分组，或直接输入新分组后回车'
+            "
+          />
+        </n-form-item>
+        <n-form-item label="备注" style="margin-top: 14px">
+          <n-input
+            v-model:value="form.remarks"
+            type="textarea"
+            placeholder="说明配置含义、单位与使用位置"
+            :maxlength="500"
             show-count
+            :autosize="{ minRows: 2, maxRows: 5 }"
           />
         </n-form-item>
         <n-form-item label="配置值" style="margin-top: 14px">
