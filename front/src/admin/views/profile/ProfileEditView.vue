@@ -22,6 +22,7 @@ import {
   uploadAvatar,
 } from "../../api/profile";
 import { profileStore } from "../../utils/profileStore";
+import { siteConfig } from "../../utils/siteConfig";
 import { refreshTab, removeTab } from "../../utils/tabsStore";
 
 const route = useRoute();
@@ -276,8 +277,8 @@ async function onAvatarChange(event) {
   if (!file) {
     return;
   }
-  if (file.size > 5 * 1024 * 1024) {
-    message.warning("头像大小不能超过 5MB");
+  if (file.size > siteConfig.avatar_max_size_mb * 1024 * 1024) {
+    message.warning(`头像大小不能超过 ${siteConfig.avatar_max_size_mb}MB`);
     return;
   }
   uploading.value = true;
@@ -390,7 +391,8 @@ onBeforeUnmount(() => {
                   @change="onAvatarChange"
                 />
                 <p class="field-hint">
-                  支持 png、jpg、jpeg、webp、gif，大小不超过 5MB。
+                  支持 {{ siteConfig.allowed_extensions.join("、") }}，大小不超过
+                  {{ siteConfig.avatar_max_size_mb }}MB。
                 </p>
               </div>
             </div>

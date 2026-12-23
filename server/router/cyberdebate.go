@@ -12,24 +12,24 @@ import (
 func registerCyberDebate(r *gin.Engine) {
 	r.GET("/cyber-debates",
 		middleware.OptionalAuth,
-		middleware.RateLimitIP("cyber_list", 2, 20),
+		middleware.RateLimitIPFromConfig("cyber_list", "rate_limit.cyber_list", 2, 20),
 		cyberdebate.Handler.ListCyberDebates,
 	)
 	r.GET("/cyber-debates/:id",
 		middleware.OptionalAuth,
-		middleware.RateLimitIP("cyber_detail", 2, 30),
+		middleware.RateLimitIPFromConfig("cyber_detail", "rate_limit.cyber_detail", 2, 30),
 		cyberdebate.Handler.GetCyberDebate,
 	)
 	r.GET("/cyber-debates/:id/events",
 		middleware.OptionalAuth,
-		middleware.RateLimitIP("cyber_sse", 0.5, 10),
+		middleware.RateLimitIPFromConfig("cyber_sse", "rate_limit.cyber_sse", 0.5, 10),
 		cyberdebate.Handler.CyberDebateEvents,
 	)
 
 	authed := r.Group("/cyber-debates")
 	authed.Use(middleware.AuthRequired)
-	authed.POST("", middleware.RateLimitUser("cyber_create", 0.1, 3), cyberdebate.Handler.CreateCyberDebate)
-	authed.POST("/:id/start", middleware.RateLimitUser("cyber_start", 0.05, 2), cyberdebate.Handler.StartCyberDebate)
-	authed.POST("/:id/stop", middleware.RateLimitUser("cyber_stop", 0.2, 5), cyberdebate.Handler.StopCyberDebate)
-	authed.DELETE("/:id", middleware.RateLimitUser("cyber_delete", 0.2, 5), cyberdebate.Handler.DeleteCyberDebate)
+	authed.POST("", middleware.RateLimitUserFromConfig("cyber_create", "rate_limit.cyber_create", 0.1, 3), cyberdebate.Handler.CreateCyberDebate)
+	authed.POST("/:id/start", middleware.RateLimitUserFromConfig("cyber_start", "rate_limit.cyber_start", 0.05, 2), cyberdebate.Handler.StartCyberDebate)
+	authed.POST("/:id/stop", middleware.RateLimitUserFromConfig("cyber_stop", "rate_limit.cyber_stop", 0.2, 5), cyberdebate.Handler.StopCyberDebate)
+	authed.DELETE("/:id", middleware.RateLimitUserFromConfig("cyber_delete", "rate_limit.cyber_delete", 0.2, 5), cyberdebate.Handler.DeleteCyberDebate)
 }

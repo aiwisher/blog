@@ -39,6 +39,7 @@ import {
   unbanChatUser,
   unmuteChatUser,
 } from "../../api/chat";
+import { siteConfig } from "../../utils/siteConfig";
 
 const MSG_PAGE_SIZE = 10;
 const USERS_PAGE_SIZE = 10;
@@ -1257,8 +1258,12 @@ async function submitMute() {
     return;
   }
   const minutes = Number(muteModal.minutes);
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 43200) {
-    message.warning("禁言时长需在 1~43200 分钟之间");
+  if (
+    !Number.isInteger(minutes) ||
+    minutes < 1 ||
+    minutes > siteConfig.chat_max_mute_minutes
+  ) {
+    message.warning(`禁言时长需在 1~${siteConfig.chat_max_mute_minutes} 分钟之间`);
     return;
   }
   muteModal.submitting = true;
@@ -1300,13 +1305,16 @@ async function submitBan() {
   }
   const permanent = banModal.mode === "permanent";
   const hours = Number(banModal.hours);
-  if (!permanent && (!Number.isInteger(hours) || hours < 1 || hours > 8760)) {
-    message.warning("限时封禁时长需在 1~8760 小时之间");
+  if (
+    !permanent &&
+    (!Number.isInteger(hours) || hours < 1 || hours > siteConfig.chat_max_ban_hours)
+  ) {
+    message.warning(`限时封禁时长需在 1~${siteConfig.chat_max_ban_hours} 小时之间`);
     return;
   }
   const reason = banModal.reason.trim();
-  if (Array.from(reason).length > 200) {
-    message.warning("封禁原因不能超过 200 字");
+  if (Array.from(reason).length > siteConfig.chat_ban_reason_max_length) {
+    message.warning(`封禁原因不能超过 ${siteConfig.chat_ban_reason_max_length} 字`);
     return;
   }
   banModal.submitting = true;
@@ -1662,11 +1670,11 @@ onBeforeUnmount(() => {
         确认后将对该用户禁言，并把举报工单标记为已处置。
       </p>
       <div class="modal-field">
-        <span>禁言时长（分钟，1~43200）</span>
+        <span>禁言时长（分钟，1~{{ siteConfig.chat_max_mute_minutes }}）</span>
         <n-input-number
           v-model:value="muteModal.minutes"
           :min="1"
-          :max="43200"
+          :max="siteConfig.chat_max_mute_minutes"
           style="width: 100%"
         />
       </div>
@@ -1704,11 +1712,11 @@ onBeforeUnmount(() => {
         </n-radio-group>
       </div>
       <div v-if="banModal.mode === 'temporary'" class="modal-field">
-        <span>封禁时长（小时，1~8760）</span>
+        <span>封禁时长（小时，1~{{ siteConfig.chat_max_ban_hours }}）</span>
         <n-input-number
           v-model:value="banModal.hours"
           :min="1"
-          :max="8760"
+          :max="siteConfig.chat_max_ban_hours"
           style="width: 100%"
         />
       </div>
@@ -1716,11 +1724,13 @@ onBeforeUnmount(() => {
         永久封禁后该用户将无法登录聊天室，也不能评论文章、点赞或修改资料，只能在黑名单中由管理员手动解除。
       </p>
       <div class="modal-field">
-        <span>封禁原因（选填，最多 200 字）</span>
+        <span>
+          封禁原因（选填，最多 {{ siteConfig.chat_ban_reason_max_length }} 字）
+        </span>
         <n-input
           v-model:value="banModal.reason"
           type="textarea"
-          :maxlength="200"
+          :maxlength="siteConfig.chat_ban_reason_max_length"
           show-count
           :autosize="{ minRows: 2, maxRows: 4 }"
           placeholder="例如：多次发布违规广告、辱骂他人等"

@@ -29,6 +29,7 @@ import { fetchCategories } from "../../api/category";
 import { fetchAdminConfigs } from "../../api/config";
 import { createAdminTag, fetchTags } from "../../api/tag";
 import { buildCategoryOptions } from "../../utils/category";
+import { siteConfig } from "../../utils/siteConfig";
 import { refreshTab, removeTab, setTabDirtyGetter } from "../../utils/tabsStore";
 
 const route = useRoute();
@@ -136,9 +137,10 @@ async function loadArticle() {
 
 async function handleUpload(files) {
   const snippets = [];
+  const maxMB = siteConfig.article_image_max_size_mb;
   for (const file of files) {
-    if (file.size > 5 * 1024 * 1024) {
-      message.warning(`${file.name} 超过 5MB，已跳过`);
+    if (file.size > maxMB * 1024 * 1024) {
+      message.warning(`${file.name} 超过 ${maxMB}MB，已跳过`);
       continue;
     }
     try {
@@ -174,8 +176,10 @@ function initEditor() {
       enable: true,
     },
     upload: {
-      accept: "image/png,image/jpeg,image/webp,image/gif",
-      max: 5 * 1024 * 1024,
+      accept: siteConfig.allowed_extensions
+        .map((ext) => `image/${ext === "jpg" ? "jpeg" : ext}`)
+        .join(","),
+      max: siteConfig.article_image_max_size_mb * 1024 * 1024,
       handler: handleUpload,
     },
     after: () => {
@@ -463,7 +467,9 @@ onBeforeUnmount(() => {
           </div>
           <div ref="editorEl"></div>
           <p class="content-tip">
-            支持 Markdown 语法，可通过工具栏或直接粘贴、拖拽上传图片（png、jpg、jpeg、webp、gif，单张不超过 5MB）。
+            支持 Markdown 语法，可通过工具栏或直接粘贴、拖拽上传图片（{{
+              siteConfig.allowed_extensions.join("、")
+            }}，单张不超过 {{ siteConfig.article_image_max_size_mb }}MB）。
           </p>
         </div>
       </n-form-item>
@@ -516,7 +522,7 @@ onBeforeUnmount(() => {
             ? '请输入补全提示词（留空使用系统默认提示词）'
             : '请输入润色提示词（留空使用系统默认提示词）'
         "
-        :maxlength="4000"
+        :maxlength="siteConfig.article_ai_prompt_max_runes"
         show-count
         :autosize="{ minRows: 8, maxRows: 16 }"
       />

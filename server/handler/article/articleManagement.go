@@ -13,15 +13,15 @@ import (
 	"blog/dao"       // dao.Db：进程内全局唯一的 *gorm.DB 数据库连接
 	"blog/dao/auth"  // auth.Get：从 gin.Context 读取登录中间件写入的 UID / Role
 	"blog/dao/model" // gentool 生成的表模型（Article、ArticleTag、User 等）
-	"blog/handler/ai"
+	siteconfig "blog/handler/config"
 	"blog/helper" // helper.Success / helper.Error：项目统一的响应格式
 	"context"
 	"errors" // errors.New 造错误、errors.Is 判断错误链里有没有某个哨兵错误
-	"log"    // 记录数据库等内部错误，避免把底层错误原文返回给前端
+	"fmt"
+	"log" // 记录数据库等内部错误，避免把底层错误原文返回给前端
 	"regexp"
 	"strconv" // strconv.ParseInt：把 URL 里的字符串 id 转成 int64
 	"strings" // strings.TrimSpace：去掉首尾空白字符
-	"time"    // 文章 AI 写作超时控制
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -164,19 +164,18 @@ func (adminHandler) AIAssist(c *gin.Context) {
 		helper.Error(c, 1, "请先输入需要润色的正文内容")
 		return
 	}
-	const maxArticleAIContentRunes = 6000
-	if utf8.RuneCountInString(req.Content) > maxArticleAIContentRunes {
-		helper.Error(c, 1, "正文过长，AI 写作助手暂支持 6000 字以内")
+	articleCfg := siteconfig.LoadArticleSettings()
+	if utf8.RuneCountInString(req.Content) > articleCfg.AIMaxContentRunes {
+		helper.Error(c, 1, fmt.Sprintf("正文过长，AI 写作助手暂支持 %d 字以内", articleCfg.AIMaxContentRunes))
 		return
 	}
-	if utf8.RuneCountInString(prompt) > 4000 {
-		helper.Error(c, 1, "润色提示词不能超过 4000 个字")
+	if utf8.RuneCountInString(prompt) > articleCfg.AIPromptMaxRunes {
+		helper.Error(c, 1, fmt.Sprintf("润色提示词不能超过 %d 个字", articleCfg.AIPromptMaxRunes))
 		return
 	}
 
-	settings := ai.LoadSettings()
-	// AI 写作耗时明显长于评论审核，单独放宽到 60 秒超时。
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	settings := LoadArticleAISettings()
+	ctx, cancel := context.WithTimeout(c.Request.Context(), articleCfg.AITimeout)
 	defer cancel()
 
 	var (
@@ -184,9 +183,9 @@ func (adminHandler) AIAssist(c *gin.Context) {
 		err    error
 	)
 	if mode == "polish" {
-		result, err = ai.PolishArticle(ctx, settings, title, req.Content, prompt)
+		result, err = PolishArticle(ctx, settings, title, req.Content, prompt)
 	} else {
-		result, err = ai.CompleteArticle(ctx, settings, title, req.Content, prompt)
+		result, err = CompleteArticle(ctx, settings, title, req.Content, prompt)
 	}
 	if err != nil {
 		helper.Error(c, 1, "AI 生成失败："+err.Error())

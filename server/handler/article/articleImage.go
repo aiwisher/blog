@@ -2,6 +2,7 @@ package article
 
 import (
 	api "blog/api/article"
+	siteconfig "blog/handler/config"
 	"blog/helper"
 	"fmt"
 	"os"
@@ -12,8 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const maxArticleImageSize = 5 << 20 // 5MB
-
 // UploadImage 上传文章正文图片，保存到 uploads/articles 并返回可访问地址。
 // 请求示例：POST /admin/article/image（multipart/form-data，字段名 image）
 func (adminHandler) UploadImage(c *gin.Context) {
@@ -22,17 +21,15 @@ func (adminHandler) UploadImage(c *gin.Context) {
 		helper.Error(c, 1, "请选择要上传的图片")
 		return
 	}
-	if fileHeader.Size > maxArticleImageSize {
-		helper.Error(c, 1, "图片大小不能超过 5MB")
+	uploadCfg := siteconfig.LoadUploadSettings()
+	if int64(fileHeader.Size) > uploadCfg.ArticleImageMaxBytes() {
+		helper.Error(c, 1, fmt.Sprintf("图片大小不能超过 %dMB", uploadCfg.ArticleImageMaxSizeMB))
 		return
 	}
 
-	allowedExt := map[string]struct{}{
-		".png": {}, ".jpg": {}, ".jpeg": {}, ".webp": {}, ".gif": {},
-	}
 	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-	if _, ok := allowedExt[ext]; !ok {
-		helper.Error(c, 1, "仅支持 png、jpg、jpeg、webp、gif 格式的图片")
+	if !uploadCfg.ExtensionAllowed(ext) {
+		helper.Error(c, 1, fmt.Sprintf("仅支持 %s 格式的图片", uploadCfg.ExtensionsText()))
 		return
 	}
 

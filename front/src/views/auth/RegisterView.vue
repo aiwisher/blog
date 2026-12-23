@@ -6,7 +6,6 @@ import PixelIcon from "../../components/PixelIcon.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE_COOLDOWN = 60;
 
 const route = useRoute();
 const router = useRouter();
@@ -27,7 +26,7 @@ const registered = ref(null);
 let countdownTimer = null;
 
 function startCountdown() {
-  countdown.value = CODE_COOLDOWN;
+  countdown.value = siteConfig.email_code_cooldown_seconds;
   if (countdownTimer) {
     clearInterval(countdownTimer);
   }
@@ -218,7 +217,9 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <p v-if="codeTip" class="field-hint code-tip">{{ codeTip }}</p>
-        <p v-else class="field-hint">验证码 2 分钟内有效，用于证明邮箱属于本人</p>
+        <p v-else class="field-hint">
+          验证码 {{ Math.round(siteConfig.email_code_ttl_seconds / 60) }} 分钟内有效，用于证明邮箱属于本人
+        </p>
       </div>
 
       <label class="field">

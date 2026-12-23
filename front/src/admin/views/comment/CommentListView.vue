@@ -51,7 +51,7 @@ const stats = ref({
   reviewed_total: 0,
   passed: 0,
   rejected: 0,
-  ai_mode: "mock",
+  ai_mode: "deepseek",
 });
 const reviewModalVisible = ref(false);
 const reviewTarget = ref(null);
@@ -710,7 +710,7 @@ onBeforeUnmount(() => {
           :type="stats.ai_mode === 'deepseek' ? 'success' : 'warning'"
           :bordered="false"
         >
-          {{ stats.ai_mode === "deepseek" ? "DeepSeek" : "Mock 模拟" }}
+          {{ stats.ai_mode === "deepseek" ? "DeepSeek" : stats.ai_mode }}
         </n-tag>
       </div>
     </div>

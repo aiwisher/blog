@@ -5,6 +5,7 @@ import (
 	"blog/dao/auth"
 	"blog/helper"
 	"errors"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -50,8 +51,8 @@ func (handler) AdminMute(c *gin.Context) {
 		helper.Error(c, 1, "用户ID和禁言分钟数不能为空")
 		return
 	}
-	if req.Minutes < 1 || req.Minutes > 43200 {
-		helper.Error(c, 1, "禁言时长需在 1~43200 分钟之间")
+	if req.Minutes < 1 || req.Minutes > LoadSettings().MaxMuteMinutes {
+		helper.Error(c, 1, fmt.Sprintf("禁言时长需在 1~%d 分钟之间", LoadSettings().MaxMuteMinutes))
 		return
 	}
 	until, err := MuteUser(req.UserID, req.Minutes, actorID(c), c.ClientIP(), "manual", nil, "")
@@ -107,8 +108,8 @@ func (handler) AdminBan(c *gin.Context) {
 		helper.Error(c, 1, "用户ID不能为空")
 		return
 	}
-	if !req.Permanent && (req.Hours < 1 || req.Hours > 8760) {
-		helper.Error(c, 1, "限时封禁时长需在 1~8760 小时之间")
+	if !req.Permanent && (req.Hours < 1 || req.Hours > LoadSettings().MaxBanHours) {
+		helper.Error(c, 1, fmt.Sprintf("限时封禁时长需在 1~%d 小时之间", LoadSettings().MaxBanHours))
 		return
 	}
 	until, err := BanUser(req.UserID, req.Hours, req.Permanent, req.Reason, actorID(c), c.ClientIP())

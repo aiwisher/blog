@@ -6,9 +6,9 @@ import DOMPurify from "dompurify";
 import { fetchArticleDetail, toggleArticleLike } from "../../api/article";
 import { createComment, deleteComment, fetchComments } from "../../api/comment";
 import PixelIcon from "../../components/PixelIcon.vue";
-import { pageTitle } from "../../utils/siteConfig";
+import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
-const COMMENT_MAX_LENGTH = 500;
+const commentMaxLength = computed(() => siteConfig.comment_max_length);
 const COMMENT_PAGE_SIZE = 20;
 
 const props = defineProps({
@@ -324,8 +324,8 @@ async function submitComment() {
     commentSubmitError.value = "评论内容不能为空";
     return;
   }
-  if ([...content].length > COMMENT_MAX_LENGTH) {
-    commentSubmitError.value = `评论内容不能超过 ${COMMENT_MAX_LENGTH} 个字`;
+  if ([...content].length > commentMaxLength.value) {
+    commentSubmitError.value = `评论内容不能超过 ${commentMaxLength.value} 个字`;
     return;
   }
 
@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
             <textarea
               v-model="commentContent"
               rows="4"
-              :maxlength="COMMENT_MAX_LENGTH"
+              :maxlength="commentMaxLength"
               placeholder="写下你的评论…"
               aria-label="评论内容"
             ></textarea>
@@ -508,7 +508,7 @@ onBeforeUnmount(() => {
               {{
                 commentSubmitError ||
                 commentTip ||
-                `${commentLength}/${COMMENT_MAX_LENGTH}`
+                `${commentLength}/${commentMaxLength}`
               }}
             </span>
             <button

@@ -10,9 +10,9 @@ import {
   updateMyProfile,
   uploadMyAvatar,
 } from "../../api/article";
+import { siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EMAIL_CODE_COOLDOWN = 60;
 
 const router = useRouter();
 
@@ -79,8 +79,8 @@ async function onAvatarChange(event) {
   if (!file) {
     return;
   }
-  if (file.size > 5 * 1024 * 1024) {
-    error.value = "头像大小不能超过 5MB";
+  if (file.size > siteConfig.avatar_max_size_mb * 1024 * 1024) {
+    error.value = `头像大小不能超过 ${siteConfig.avatar_max_size_mb}MB`;
     return;
   }
   uploading.value = true;
@@ -187,7 +187,7 @@ function passwordConfirmMismatch() {
 }
 
 function startPasswordCountdown() {
-  passwordEmailCountdown.value = EMAIL_CODE_COOLDOWN;
+  passwordEmailCountdown.value = siteConfig.email_code_cooldown_seconds;
   if (passwordEmailCountdownTimer) {
     clearInterval(passwordEmailCountdownTimer);
   }
@@ -223,7 +223,7 @@ async function onSendPasswordCode() {
 }
 
 function startEmailCountdown() {
-  emailCountdown.value = EMAIL_CODE_COOLDOWN;
+  emailCountdown.value = siteConfig.email_code_cooldown_seconds;
   if (emailCountdownTimer) {
     clearInterval(emailCountdownTimer);
   }
@@ -407,7 +407,8 @@ onBeforeUnmount(() => {
                   @change="onAvatarChange"
                 />
                 <p class="field-hint">
-                  支持 png、jpg、jpeg、webp、gif，大小不超过 5MB。
+                  支持 {{ siteConfig.allowed_extensions.join("、") }}，大小不超过
+                  {{ siteConfig.avatar_max_size_mb }}MB。
                 </p>
               </div>
             </div>

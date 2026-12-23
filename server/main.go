@@ -5,7 +5,8 @@ import (
 	"blog/config"
 	"blog/dao"
 	"blog/dao/model"
-	"blog/handler/ai"
+	"blog/handler/account"
+	"blog/handler/article"
 	"blog/handler/chat"
 	"blog/handler/comment"
 	siteconfig "blog/handler/config"
@@ -60,14 +61,38 @@ func main() {
 	if err := cyberdebate.RecoverStaleRuns(); err != nil {
 		log.Printf("恢复赛博斗蛐蛐中断比赛失败: %v", err)
 	}
-	if err := ai.EnsureDefaults(); err != nil {
-		log.Printf("初始化 AI 审阅默认配置失败: %v", err)
+	if err := comment.EnsureAIDefaults(); err != nil {
+		log.Printf("初始化评论 AI 审阅默认配置失败: %v", err)
+	}
+	if err := article.EnsureAIDefaults(); err != nil {
+		log.Printf("初始化文章 AI 写作默认配置失败: %v", err)
 	}
 	if err := cyberdebate.EnsureDefaults(); err != nil {
 		log.Printf("初始化赛博斗蛐蛐默认配置失败: %v", err)
 	}
+	if err := chat.EnsureDefaults(); err != nil {
+		log.Printf("初始化聊天室默认配置失败: %v", err)
+	}
+	if err := comment.EnsureDefaults(); err != nil {
+		log.Printf("初始化评论默认配置失败: %v", err)
+	}
 	if err := siteconfig.EnsureDefaults(); err != nil {
 		log.Printf("初始化站点默认配置失败: %v", err)
+	}
+	if err := siteconfig.EnsureUploadDefaults(); err != nil {
+		log.Printf("初始化上传默认配置失败: %v", err)
+	}
+	if err := siteconfig.EnsureRateLimitDefaults(); err != nil {
+		log.Printf("初始化限流默认配置失败: %v", err)
+	}
+	if err := account.EnsureDefaults(); err != nil {
+		log.Printf("初始化账号默认配置失败: %v", err)
+	}
+	if err := siteconfig.EnsureArticleDefaults(); err != nil {
+		log.Printf("初始化文章默认配置失败: %v", err)
+	}
+	if err := siteconfig.EnsureLegalDefaults(); err != nil {
+		log.Printf("初始化协议内容默认配置失败: %v", err)
 	}
 	// 评论审阅 worker 使用可取消的 context，服务关闭时一并停止。
 	workerCtx, cancelWorker := context.WithCancel(context.Background())

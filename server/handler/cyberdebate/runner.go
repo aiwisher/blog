@@ -8,22 +8,24 @@ import (
 	"time"
 
 	"blog/dao/model"
-	"blog/handler/ai"
+	"blog/helper"
 )
 
 type Runner struct {
-	hub      *Hub
-	settings ai.Settings
-	client   *deepseekClient
+	hub            *Hub
+	debateSettings Settings
+	client         *helper.DeepSeekClient
 }
 
 func newRunner(hub *Hub) *Runner {
-	settings := ai.LoadSettings()
-	r := &Runner{hub: hub, settings: settings}
-	if !settings.UseMock() {
-		r.client = newDeepSeekClient(settings)
+	debateSettings := LoadSettings()
+	cfg := helper.LoadDeepSeekConfig()
+	timeout := time.Duration(debateSettings.StreamTimeoutSeconds) * time.Second
+	return &Runner{
+		hub:            hub,
+		debateSettings: debateSettings,
+		client:         newDeepSeekClient(cfg, timeout),
 	}
-	return r
 }
 
 func (r *Runner) emit(debateID, typ string, data any) {
@@ -41,7 +43,7 @@ func (r *Runner) Run(ctx context.Context, d *model.CyberDebate) {
 	r.emit(d.ID, "status", map[string]any{"status": model.CyberDebateStatusRunning, "stage": "准备开场"})
 
 	var history []model.CyberDebateMessage
-	for _, st := range buildSteps(d.Format) {
+	for _, st := range buildStepsWithSettings(d.Format, r.debateSettings) {
 		if ctx.Err() != nil {
 			r.stop(d.ID)
 			return
@@ -93,15 +95,11 @@ func (r *Runner) runSpeech(ctx context.Context, d *model.CyberDebate, st step, h
 		"content": "",
 	})
 
-	transcript := buildTranscript(*history)
-	kind := "speech-pro"
-	if st.Side == "con" {
-		kind = "speech-con"
-	}
-	content, err := generateStream(ctx, r.settings, r.client, kind, []chatMessage{
-		{Role: "system", Content: debaterSystemPrompt(d, st)},
+	transcript := buildTranscriptWithLimit(*history, r.debateSettings.MaxTranscriptRunes)
+	content, err := generateStream(ctx, r.client, []chatMessage{
+		{Role: "system", Content: debaterSystemPrompt(d, st, r.debateSettings)},
 		{Role: "user", Content: debaterUserPrompt(st, transcript)},
-	}, DebaterTemperature, MaxTokens, func(delta string) error {
+	}, r.debateSettings.TemperatureDebater, r.debateSettings.MaxTokens, func(delta string) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -153,10 +151,14 @@ func (r *Runner) runVerdict(ctx context.Context, d *model.CyberDebate, history *
 	}
 	r.emit(d.ID, "status", map[string]any{"status": model.CyberDebateStatusRunning, "stage": "评委点评"})
 
-	raw, err := generateStream(ctx, r.settings, r.client, "verdict", []chatMessage{
-		{Role: "system", Content: judgeSystemPrompt},
-		{Role: "user", Content: judgeUserPrompt(d, buildTranscript(*history))},
-	}, JudgeTemperature, MaxTokens, nil)
+	judgePrompt := strings.TrimSpace(r.debateSettings.JudgePrompt)
+	if judgePrompt == "" {
+		judgePrompt = judgeSystemPrompt
+	}
+	raw, err := generateStream(ctx, r.client, []chatMessage{
+		{Role: "system", Content: judgePrompt},
+		{Role: "user", Content: judgeUserPrompt(d, buildTranscriptWithLimit(*history, r.debateSettings.MaxTranscriptRunes))},
+	}, r.debateSettings.TemperatureJudge, r.debateSettings.MaxTokens, nil)
 	if err != nil {
 		if ctx.Err() != nil {
 			r.stop(d.ID)

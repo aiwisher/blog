@@ -375,11 +375,12 @@ func queryMessages(baseQuery func(*gorm.DB) *gorm.DB, order string, limit int) (
 
 // QueryHistory 按 before_id 向前分页查询正常消息，返回按 id 升序排列的一页。
 func QueryHistory(beforeID int64, limit int) ([]StoredMessage, error) {
+	settings := LoadSettings()
 	if limit <= 0 {
-		limit = 50
+		limit = settings.InitialHistoryLimit
 	}
-	if limit > MaxHistoryLimit {
-		limit = MaxHistoryLimit
+	if limit > settings.MaxHistoryLimit {
+		limit = settings.MaxHistoryLimit
 	}
 	list, err := queryMessages(func(q *gorm.DB) *gorm.DB {
 		if beforeID > 0 {
@@ -398,8 +399,9 @@ func QueryHistory(beforeID int64, limit int) ([]StoredMessage, error) {
 
 // QueryMessagesAfter 查询 id > lastID 的正常消息，用于断线重连后 sync 补发。
 func QueryMessagesAfter(lastID int64, limit int) ([]StoredMessage, error) {
-	if limit <= 0 || limit > MaxSyncMessages {
-		limit = MaxSyncMessages
+	maxLimit := LoadSettings().MaxSyncMessages
+	if limit <= 0 || limit > maxLimit {
+		limit = maxLimit
 	}
 	return queryMessages(func(q *gorm.DB) *gorm.DB {
 		return q.Where("m.id > ?", lastID)
@@ -422,7 +424,7 @@ func RecallMessage(messageID, userID int64) error {
 	if msg.UserID != userID {
 		return ErrNotMessageOwner
 	}
-	if time.Since(msg.CreatedAt) > RecallWindow {
+	if time.Since(msg.CreatedAt) > LoadSettings().RecallWindow {
 		return ErrRecallExpired
 	}
 
@@ -550,8 +552,9 @@ func setStateUpdatesTx(db *gorm.DB, userID int64, updates map[string]any) error 
 
 // MuteUser 禁言用户并记录审计/审核日志。
 func MuteUser(userID int64, minutes int, adminID int64, ip, source string, messageID *int64, detail string) (time.Time, error) {
-	if minutes < 1 || minutes > 43200 {
-		return time.Time{}, fmt.Errorf("禁言时长需在 1~43200 分钟之间")
+	maxMinutes := LoadSettings().MaxMuteMinutes
+	if minutes < 1 || minutes > maxMinutes {
+		return time.Time{}, fmt.Errorf("禁言时长需在 1~%d 分钟之间", maxMinutes)
 	}
 	target, err := loadTargetUser(userID)
 	if err != nil {
@@ -579,8 +582,9 @@ func MuteUser(userID int64, minutes int, adminID int64, ip, source string, messa
 // BanUser 封禁用户：写入封禁状态并递增 token_version，使旧 JWT 立即失效。
 // permanent=true 表示永久封禁（忽略 hours）；否则 hours 需在 1~8760 之间。
 func BanUser(userID int64, hours int, permanent bool, reason string, adminID int64, ip string) (*time.Time, error) {
-	if !permanent && (hours < 1 || hours > 8760) {
-		return nil, fmt.Errorf("封禁时长需在 1~8760 小时之间")
+	settings := LoadSettings()
+	if !permanent && (hours < 1 || hours > settings.MaxBanHours) {
+		return nil, fmt.Errorf("封禁时长需在 1~%d 小时之间", settings.MaxBanHours)
 	}
 	target, err := loadTargetUser(userID)
 	if err != nil {
@@ -590,7 +594,7 @@ func BanUser(userID int64, hours int, permanent bool, reason string, adminID int
 		return nil, ErrTargetAdmin
 	}
 	now := time.Now()
-	reason = truncateRunes(strings.TrimSpace(reason), 200)
+	reason = truncateRunes(strings.TrimSpace(reason), settings.BanReasonMaxLength)
 	var until *time.Time
 	if !permanent {
 		t := now.Add(time.Duration(hours) * time.Hour)
@@ -916,8 +920,8 @@ func HandleReport(reportID, adminID int64, action string, minutes int, ip string
 			if minutes <= 0 {
 				minutes = 60
 			}
-			if minutes > 43200 {
-				minutes = 43200
+			if maxMinutes := LoadSettings().MaxMuteMinutes; minutes > maxMinutes {
+				minutes = maxMinutes
 			}
 			mutedUntil = now.Add(time.Duration(minutes) * time.Minute)
 			if err := setStateUpdatesTx(tx, msg.UserID, map[string]any{"muted_until": mutedUntil}); err != nil {

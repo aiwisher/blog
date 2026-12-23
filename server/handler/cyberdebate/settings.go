@@ -3,12 +3,8 @@ package cyberdebate
 import (
 	"blog/dao"
 	"blog/dao/model"
-	"blog/handler/ai"
-	"errors"
 	"strconv"
 	"strings"
-
-	"gorm.io/gorm"
 )
 
 // 配置表 cyber_debate 分组下的键名，可在后台「配置管理」中直接修改。
@@ -22,6 +18,19 @@ const (
 	KeyMaxDraftsPerUser   = "cyber_debate.max_drafts_per_user"
 	KeyRequireRealName    = "cyber_debate.require_real_name"
 	KeyDraftRetentionDays = "cyber_debate.draft_retention_days"
+	KeyDebaterPrompt      = "cyber_debate.debater_prompt"
+	KeyJudgePrompt        = "cyber_debate.judge_prompt"
+	KeyHostOpening        = "cyber_debate.host_opening"
+	KeyHostQuickRebuttal  = "cyber_debate.host_quick_rebuttal"
+	KeyHostCrossExam      = "cyber_debate.host_cross_exam"
+	KeyHostFreeDebate     = "cyber_debate.host_free_debate"
+	KeyHostClosing        = "cyber_debate.host_closing"
+	KeyHostJudgeIntro     = "cyber_debate.host_judge_intro"
+	KeyTemperatureDebater = "cyber_debate.temperature_debater"
+	KeyTemperatureJudge   = "cyber_debate.temperature_judge"
+	KeyMaxTokens          = "cyber_debate.max_tokens"
+	KeyMaxTranscriptRunes = "cyber_debate.max_transcript_runes"
+	KeyStreamTimeoutSec   = "cyber_debate.stream_timeout_seconds"
 )
 
 const (
@@ -31,67 +40,84 @@ const (
 	defaultMaxConcurrent      = 2
 	defaultMaxDraftsPerUser   = 20
 	defaultDraftRetentionDays = 7
+	defaultStreamTimeoutSec   = 180
 )
 
-// Settings 是赛博斗蛐蛐的配额与准入配置，由 config 表读取，缺失项使用默认值。
+// Settings 是赛博斗蛐蛐的配额、准入与模型调用配置，由 config 表读取，缺失项使用默认值。
 type Settings struct {
-	Enabled            bool
-	DailyPerUser       int
-	CooldownSeconds    int
-	DailyGlobal        int
-	MaxConcurrent      int
-	MaxDraftsPerUser   int
-	RequireRealName    bool
-	DraftRetentionDays int
+	Enabled              bool
+	DailyPerUser         int
+	CooldownSeconds      int
+	DailyGlobal          int
+	MaxConcurrent        int
+	MaxDraftsPerUser     int
+	RequireRealName      bool
+	DraftRetentionDays   int
+	DebaterPrompt        string
+	JudgePrompt          string
+	HostOpening          string
+	HostQuickRebuttal    string
+	HostCrossExam        string
+	HostFreeDebate       string
+	HostClosing          string
+	HostJudgeIntro       string
+	TemperatureDebater   float64
+	TemperatureJudge     float64
+	MaxTokens            int
+	MaxTranscriptRunes   int
+	StreamTimeoutSeconds int
 }
 
 func defaultSettings() Settings {
 	return Settings{
-		Enabled:            true,
-		DailyPerUser:       defaultDailyPerUser,
-		CooldownSeconds:    defaultCooldownSeconds,
-		DailyGlobal:        defaultDailyGlobal,
-		MaxConcurrent:      defaultMaxConcurrent,
-		MaxDraftsPerUser:   defaultMaxDraftsPerUser,
-		RequireRealName:    false,
-		DraftRetentionDays: defaultDraftRetentionDays,
+		Enabled:              true,
+		DailyPerUser:         defaultDailyPerUser,
+		CooldownSeconds:      defaultCooldownSeconds,
+		DailyGlobal:          defaultDailyGlobal,
+		MaxConcurrent:        defaultMaxConcurrent,
+		MaxDraftsPerUser:     defaultMaxDraftsPerUser,
+		RequireRealName:      false,
+		DraftRetentionDays:   defaultDraftRetentionDays,
+		DebaterPrompt:        defaultDebaterPrompt,
+		JudgePrompt:          judgeSystemPrompt,
+		HostOpening:          hostOpening,
+		HostQuickRebuttal:    hostQuickRebuttal,
+		HostCrossExam:        hostStandardCrossExam,
+		HostFreeDebate:       hostStandardFreeDebate,
+		HostClosing:          hostStandardClosing,
+		HostJudgeIntro:       hostJudgeIntro,
+		TemperatureDebater:   DebaterTemperature,
+		TemperatureJudge:     JudgeTemperature,
+		MaxTokens:            MaxTokens,
+		MaxTranscriptRunes:   MaxTranscriptRunes,
+		StreamTimeoutSeconds: defaultStreamTimeoutSec,
 	}
 }
 
-// LoadSettings 读取配置表 cyber_debate 分组，每次开赛/创建时动态生效，便于后台即时调额。
+// LoadSettings 通过 dao/config 读取 cyber_debate 分组配置，每次开赛/创建时动态生效。
 func LoadSettings() Settings {
 	s := defaultSettings()
-	values := map[string]string{}
-	var configs []model.Config
-	if err := dao.Db.Where("group_name = ?", ConfigGroup).Find(&configs).Error; err == nil {
-		for _, item := range configs {
-			values[item.Name] = item.Value
-		}
-	}
-	if v, ok := parseConfigBool(values[KeyEnabled]); ok {
-		s.Enabled = v
-	}
-	if v, ok := parseConfigInt(values[KeyDailyPerUser], 1, 1000); ok {
-		s.DailyPerUser = v
-	}
-	if v, ok := parseConfigInt(values[KeyCooldownSeconds], 0, 3600); ok {
-		s.CooldownSeconds = v
-	}
-	if v, ok := parseConfigInt(values[KeyDailyGlobal], 1, 10000); ok {
-		s.DailyGlobal = v
-	}
-	if v, ok := parseConfigInt(values[KeyMaxConcurrent], 1, 50); ok {
-		s.MaxConcurrent = v
-	}
-	if v, ok := parseConfigInt(values[KeyMaxDraftsPerUser], 1, 200); ok {
-		s.MaxDraftsPerUser = v
-	}
-	if v, ok := parseConfigBool(values[KeyRequireRealName]); ok {
-		s.RequireRealName = v
-	}
-	if v, ok := parseConfigInt(values[KeyDraftRetentionDays], 1, 90); ok {
-		s.DraftRetentionDays = v
-	}
+	s.Enabled = dao.ConfigBool(KeyEnabled, s.Enabled)
+	s.DailyPerUser = dao.ConfigInt(KeyDailyPerUser, s.DailyPerUser, 1, 1000)
+	s.CooldownSeconds = dao.ConfigInt(KeyCooldownSeconds, s.CooldownSeconds, 0, 3600)
+	s.DailyGlobal = dao.ConfigInt(KeyDailyGlobal, s.DailyGlobal, 1, 10000)
+	s.MaxConcurrent = dao.ConfigInt(KeyMaxConcurrent, s.MaxConcurrent, 1, 50)
+	s.MaxDraftsPerUser = dao.ConfigInt(KeyMaxDraftsPerUser, s.MaxDraftsPerUser, 1, 200)
+	s.RequireRealName = dao.ConfigBool(KeyRequireRealName, s.RequireRealName)
+	s.DraftRetentionDays = dao.ConfigInt(KeyDraftRetentionDays, s.DraftRetentionDays, 1, 90)
+	s.DebaterPrompt = dao.ConfigRaw(KeyDebaterPrompt, s.DebaterPrompt)
+	s.JudgePrompt = dao.ConfigRaw(KeyJudgePrompt, s.JudgePrompt)
+	s.HostOpening = dao.ConfigRaw(KeyHostOpening, s.HostOpening)
+	s.HostQuickRebuttal = dao.ConfigRaw(KeyHostQuickRebuttal, s.HostQuickRebuttal)
+	s.HostCrossExam = dao.ConfigRaw(KeyHostCrossExam, s.HostCrossExam)
+	s.HostFreeDebate = dao.ConfigRaw(KeyHostFreeDebate, s.HostFreeDebate)
+	s.HostClosing = dao.ConfigRaw(KeyHostClosing, s.HostClosing)
+	s.HostJudgeIntro = dao.ConfigRaw(KeyHostJudgeIntro, s.HostJudgeIntro)
+	s.TemperatureDebater = dao.ConfigFloat(KeyTemperatureDebater, s.TemperatureDebater, 0, 2)
+	s.TemperatureJudge = dao.ConfigFloat(KeyTemperatureJudge, s.TemperatureJudge, 0, 2)
+	s.MaxTokens = dao.ConfigInt(KeyMaxTokens, s.MaxTokens, 1, 100000)
+	s.MaxTranscriptRunes = dao.ConfigInt(KeyMaxTranscriptRunes, s.MaxTranscriptRunes, 100, 1000000)
+	s.StreamTimeoutSeconds = dao.ConfigInt(KeyStreamTimeoutSec, s.StreamTimeoutSeconds, 5, 1800)
 	return s
 }
 
@@ -107,32 +133,28 @@ func EnsureDefaults() error {
 		{Name: KeyMaxDraftsPerUser, Value: strconv.Itoa(s.MaxDraftsPerUser), GroupName: ConfigGroup},
 		{Name: KeyRequireRealName, Value: strconv.FormatBool(s.RequireRealName), GroupName: ConfigGroup},
 		{Name: KeyDraftRetentionDays, Value: strconv.Itoa(s.DraftRetentionDays), GroupName: ConfigGroup},
+		{Name: KeyDebaterPrompt, Value: s.DebaterPrompt, GroupName: ConfigGroup},
+		{Name: KeyJudgePrompt, Value: s.JudgePrompt, GroupName: ConfigGroup},
+		{Name: KeyHostOpening, Value: s.HostOpening, GroupName: ConfigGroup},
+		{Name: KeyHostQuickRebuttal, Value: s.HostQuickRebuttal, GroupName: ConfigGroup},
+		{Name: KeyHostCrossExam, Value: s.HostCrossExam, GroupName: ConfigGroup},
+		{Name: KeyHostFreeDebate, Value: s.HostFreeDebate, GroupName: ConfigGroup},
+		{Name: KeyHostClosing, Value: s.HostClosing, GroupName: ConfigGroup},
+		{Name: KeyHostJudgeIntro, Value: s.HostJudgeIntro, GroupName: ConfigGroup},
+		{Name: KeyTemperatureDebater, Value: strconv.FormatFloat(s.TemperatureDebater, 'f', -1, 64), GroupName: ConfigGroup},
+		{Name: KeyTemperatureJudge, Value: strconv.FormatFloat(s.TemperatureJudge, 'f', -1, 64), GroupName: ConfigGroup},
+		{Name: KeyMaxTokens, Value: strconv.Itoa(s.MaxTokens), GroupName: ConfigGroup},
+		{Name: KeyMaxTranscriptRunes, Value: strconv.Itoa(s.MaxTranscriptRunes), GroupName: ConfigGroup},
+		{Name: KeyStreamTimeoutSec, Value: strconv.Itoa(s.StreamTimeoutSeconds), GroupName: ConfigGroup},
 	}
-	for i := range defaults {
-		var existing model.Config
-		err := dao.Db.Where("name = ?", defaults[i].Name).First(&existing).Error
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if err := dao.Db.Create(&defaults[i]).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+	return dao.EnsureConfigDefaults(defaults)
 }
 
-// HandleConfigChanged 在后台修改关键配置后回调：关闭功能或切到 Mock 时停止所有运行中的比赛。
+// HandleConfigChanged 在后台修改关键配置后回调：关闭功能时停止所有运行中的比赛。
 func HandleConfigChanged(name, value string) {
 	switch strings.TrimSpace(name) {
 	case KeyEnabled:
 		if enabled, ok := parseConfigBool(value); ok && !enabled {
-			DefaultService().StopAll()
-		}
-	case ai.KeyMock:
-		if mock, ok := parseConfigBool(value); ok && mock {
 			DefaultService().StopAll()
 		}
 	}
@@ -150,16 +172,4 @@ func parseConfigBool(raw string) (bool, bool) {
 	default:
 		return false, false
 	}
-}
-
-func parseConfigInt(raw string, min, max int) (int, bool) {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return 0, false
-	}
-	v, err := strconv.Atoi(value)
-	if err != nil || v < min || v > max {
-		return 0, false
-	}
-	return v, true
 }

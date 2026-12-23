@@ -86,9 +86,16 @@ func (g *attemptGuard) reset(key string) {
 	delete(g.entries, key)
 }
 
+func refreshAttemptGuard(g *attemptGuard, limit int, window time.Duration) {
+	g.mu.Lock()
+	g.limit = limit
+	g.window = window
+	g.mu.Unlock()
+}
+
 var (
-	loginGuard    = newAttemptGuard(8, 5*time.Minute)
-	registerGuard = newAttemptGuard(20, time.Hour)
+	loginGuard    = newAttemptGuard(defaultLoginMaxFailures, defaultLoginFailWindow)
+	registerGuard = newAttemptGuard(defaultRegisterLimitPerHour, time.Hour)
 )
 
 func loginKey(ip, account string) string {
@@ -97,11 +104,15 @@ func loginKey(ip, account string) string {
 
 // LoginAttemptAllowed 在登录校验前检查 IP+账号 的失败次数是否超限。
 func LoginAttemptAllowed(ip, account string) bool {
+	settings := LoadSettings()
+	refreshAttemptGuard(loginGuard, settings.LoginMaxFailures, settings.LoginFailWindow)
 	return !loginGuard.blocked(loginKey(ip, account))
 }
 
 // MarkLoginFailure 记录一次登录失败。
 func MarkLoginFailure(ip, account string) {
+	settings := LoadSettings()
+	refreshAttemptGuard(loginGuard, settings.LoginMaxFailures, settings.LoginFailWindow)
 	loginGuard.recordFailure(loginKey(ip, account))
 }
 
@@ -112,5 +123,7 @@ func ClearLoginFailures(ip, account string) {
 
 // AllowRegister 对注册接口按 IP 做频率限制。
 func AllowRegister(ip string) bool {
+	settings := LoadSettings()
+	refreshAttemptGuard(registerGuard, settings.RegisterLimitPerHour, time.Hour)
 	return registerGuard.consume(strings.TrimSpace(ip))
 }

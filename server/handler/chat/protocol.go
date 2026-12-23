@@ -115,8 +115,9 @@ type UnmutedPayload struct {
 	Type string `json:"type"`
 }
 
-// ParseClientMessage 解析并校验客户端报文：仅接受 type=chat，内容 1~500 字（按 rune 计）。
+// ParseClientMessage 解析并校验客户端报文：仅接受 type=chat，长度上限从 config 表 chat 分组读取。
 func ParseClientMessage(data []byte) (IncomingMessage, *ProtocolError) {
+	settings := LoadSettings()
 	var raw IncomingMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return IncomingMessage{}, &ProtocolError{Code: CodeBadJSON, Message: "消息格式不正确"}
@@ -130,15 +131,15 @@ func ParseClientMessage(data []byte) (IncomingMessage, *ProtocolError) {
 	if length == 0 {
 		return IncomingMessage{}, &ProtocolError{Code: CodeEmptyContent, Message: "消息不能为空"}
 	}
-	if length > MaxContentRunes {
+	if length > settings.MaxContentRunes {
 		return IncomingMessage{}, &ProtocolError{
 			Code:    CodeTooLong,
-			Message: fmt.Sprintf("消息不能超过 %d 字", MaxContentRunes),
+			Message: fmt.Sprintf("消息不能超过 %d 字", settings.MaxContentRunes),
 		}
 	}
 
 	clientMsgID := strings.TrimSpace(raw.ClientMsgID)
-	if !validClientMsgID(clientMsgID) {
+	if !validClientMsgID(clientMsgID, settings.MaxClientMsgIDLen) {
 		return IncomingMessage{}, &ProtocolError{Code: CodeBadClientID, Message: "客户端消息ID不合法"}
 	}
 	if raw.ReplyToID < 0 {
@@ -153,11 +154,11 @@ func ParseClientMessage(data []byte) (IncomingMessage, *ProtocolError) {
 	}, nil
 }
 
-func validClientMsgID(value string) bool {
+func validClientMsgID(value string, maxLen int) bool {
 	if value == "" {
 		return true
 	}
-	if utf8.RuneCountInString(value) > MaxClientMsgIDLen {
+	if utf8.RuneCountInString(value) > maxLen {
 		return false
 	}
 	for _, r := range value {

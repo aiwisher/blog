@@ -88,7 +88,7 @@ type AdminCommentStatsResp struct {
 	ReviewedTotal int64  `json:"reviewed_total" description:"已被 AI 审阅过的评论总数"`
 	Passed        int64  `json:"passed" description:"已发布的评论数"`
 	Rejected      int64  `json:"rejected" description:"已驳回的评论数"`
-	AIMode        string `json:"ai_mode" description:"当前 AI 审阅模式：mock 或 deepseek"`
+	AIMode        string `json:"ai_mode" description:"当前 AI 审阅模式：deepseek"`
 }
 
 // AdminCommentStatusReq 是人工审核评论的请求体。

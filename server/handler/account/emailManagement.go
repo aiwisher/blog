@@ -22,13 +22,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	// 邮箱验证码 2 分钟内有效。
-	emailCodeTTL         = 2 * time.Minute
-	emailCodeCooldown    = 60 * time.Second
-	emailCodeMaxAttempts = 5
-)
-
 // 邮箱验证码按用途隔离存储，避免注册验证码被用于重置密码等其他流程。
 const (
 	emailPurposeRegister       = "register"
@@ -56,6 +49,7 @@ func emailCodeKey(purpose, email string) string {
 
 // reserveEmailCode 检查冷却并生成、暂存验证码；失败返回给用户看的错误提示。
 func reserveEmailCode(purpose, email string, now time.Time) (string, string) {
+	settings := LoadSettings()
 	key := emailCodeKey(purpose, email)
 	emailCodeStore.Lock()
 	defer emailCodeStore.Unlock()
@@ -67,7 +61,7 @@ func reserveEmailCode(purpose, email string, now time.Time) (string, string) {
 		}
 	}
 	if entry, ok := emailCodeStore.entries[key]; ok {
-		if wait := emailCodeCooldown - now.Sub(entry.lastSentAt); wait > 0 {
+		if wait := settings.EmailCodeCooldown - now.Sub(entry.lastSentAt); wait > 0 {
 			seconds := int(wait.Seconds()) + 1
 			return "", fmt.Sprintf("验证码发送过于频繁，请 %d 秒后再试", seconds)
 		}
@@ -76,10 +70,10 @@ func reserveEmailCode(purpose, email string, now time.Time) (string, string) {
 	if err != nil {
 		return "", "验证码发送失败，请稍后重试"
 	}
-	// 先占位保证 60 秒内不能重复发送，发送失败时再回滚。
+	// 先占位保证冷却时间内不能重复发送，发送失败时再回滚。
 	emailCodeStore.entries[key] = &emailCodeEntry{
 		code:       code,
-		expiresAt:  now.Add(emailCodeTTL),
+		expiresAt:  now.Add(settings.EmailCodeTTL),
 		lastSentAt: now,
 	}
 	return code, ""
@@ -92,26 +86,28 @@ func discardEmailCode(purpose, email string) {
 }
 
 func emailCodeSubjectBody(purpose, code string) (string, string) {
-	minutes := int(emailCodeTTL.Minutes())
+	minutes := int(LoadSettings().EmailCodeTTL.Minutes())
+	title := dao.ConfigString("site.title", "我的博客")
 	switch purpose {
 	case emailPurposeReset:
-		return "【我的博客】找回密码验证码",
+		return fmt.Sprintf("【%s】找回密码验证码", title),
 			fmt.Sprintf("你的找回密码验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	case emailPurposeChange:
-		return "【我的博客】换绑邮箱验证码",
+		return fmt.Sprintf("【%s】换绑邮箱验证码", title),
 			fmt.Sprintf("你的换绑邮箱验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	case emailPurposeChangePassword:
-		return "【我的博客】修改密码验证码",
+		return fmt.Sprintf("【%s】修改密码验证码", title),
 			fmt.Sprintf("你的修改密码验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	default:
-		return "【我的博客】注册验证码",
+		return fmt.Sprintf("【%s】注册验证码", title),
 			fmt.Sprintf("你的注册验证码是：%s，%d 分钟内有效。如非本人操作，请忽略此邮件。", code, minutes)
 	}
 }
 
 // deliverEmailCode 发送或模拟发送验证码；deliver=false 时不真正发信（防枚举占位用）。
 func deliverEmailCode(purpose, email, code string, deliver bool) (int, string, string) {
-	expiresIn := int(emailCodeTTL.Seconds())
+	settings := LoadSettings()
+	expiresIn := int(settings.EmailCodeTTL.Seconds())
 	cfg := config.GetEmailConfig()
 	devCode := ""
 	if cfg.DevMode {
@@ -121,7 +117,7 @@ func deliverEmailCode(purpose, email, code string, deliver bool) (int, string, s
 		return expiresIn, devCode, ""
 	}
 	if cfg.DevMode {
-		log.Printf("【模拟邮件】邮箱 %s 的验证码：%s（%d 分钟内有效）", email, code, int(emailCodeTTL.Minutes()))
+		log.Printf("【模拟邮件】邮箱 %s 的验证码：%s（%d 分钟内有效）", email, code, int(settings.EmailCodeTTL.Minutes()))
 		return expiresIn, devCode, ""
 	}
 	subject, body := emailCodeSubjectBody(purpose, code)
@@ -262,7 +258,7 @@ func checkEmailCode(purpose, email, code string, consume bool) string {
 		delete(emailCodeStore.entries, key)
 		return "验证码已过期，请重新获取"
 	}
-	if entry.attempts >= emailCodeMaxAttempts {
+	if entry.attempts >= LoadSettings().EmailCodeMaxAttempts {
 		delete(emailCodeStore.entries, key)
 		return "验证码错误次数过多，请重新获取"
 	}

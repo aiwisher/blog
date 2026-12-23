@@ -6,6 +6,7 @@ import (
 	"blog/dao"
 	"blog/dao/auth"
 	"blog/dao/model"
+	siteconfig "blog/handler/config"
 	"blog/helper"
 	"errors"
 	"fmt"
@@ -20,8 +21,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const viewCountDedupeWindow = 30 * time.Minute
-
 // viewCountDedupe 在内存中记录最近统计过浏览量的文章+访客组合，
 // 同一访客在窗口期内重复刷新不会重复累加浏览量。
 type viewCountDedupe struct {
@@ -30,6 +29,7 @@ type viewCountDedupe struct {
 }
 
 func (d *viewCountDedupe) shouldCount(key string, now time.Time) bool {
+	window := siteconfig.LoadArticleSettings().ViewDedupeWindow
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.seen == nil {
@@ -45,7 +45,7 @@ func (d *viewCountDedupe) shouldCount(key string, now time.Time) bool {
 	if expiresAt, ok := d.seen[key]; ok && now.Before(expiresAt) {
 		return false
 	}
-	d.seen[key] = now.Add(viewCountDedupeWindow)
+	d.seen[key] = now.Add(window)
 	return true
 }
 

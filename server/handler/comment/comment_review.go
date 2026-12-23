@@ -3,7 +3,6 @@ package comment
 import (
 	"blog/dao"
 	"blog/dao/model"
-	"blog/handler/ai"
 	"context"
 	"fmt"
 	"log"
@@ -111,13 +110,13 @@ func (w *commentReviewWorker) process(ctx context.Context, commentID int64) {
 		return
 	}
 
-	settings := ai.LoadSettings()
+	settings := LoadAIReviewSettings()
 	var article model.Article
 	_ = dao.Db.Select("id, title").First(&article, comment.ArticleID).Error
 
 	// 本地确定性规则预检：命中链接、联系方式、敏感词、恶意代码、刷屏等直接转人工复核，
 	// 不调用 AI，避免提示词注入绕过审核并节省 token。
-	if hit, reason := ai.PrecheckComment(comment.Content); hit {
+	if hit, reason := PrecheckComment(comment.Content); hit {
 		updates := map[string]any{
 			"ai_status":      model.CommentAIStatusDoubtful,
 			"ai_reason":      truncateRunes(reason, 480),
@@ -149,15 +148,15 @@ func (w *commentReviewWorker) process(ctx context.Context, commentID int64) {
 		return
 	}
 
-	reviewCtx, cancel := context.WithTimeout(ctx, settings.Timeout)
+	reviewCtx, cancel := context.WithTimeout(ctx, settings.DeepSeek.Timeout)
 	defer cancel()
 	startedAt := time.Now()
-	result, err := ai.ReviewComment(reviewCtx, settings, article.Title, comment.Content)
+	result, err := ReviewComment(reviewCtx, settings, article.Title, comment.Content)
 	latency := time.Since(startedAt)
 	now := time.Now()
 
 	if err != nil {
-		recordReviewLog(commentID, settings.Model, false, latency, 0, 0, err.Error())
+		recordReviewLog(commentID, settings.DeepSeek.Model, false, latency, 0, 0, err.Error())
 		// 审阅失败：status 保持待审，ai_status=3，ai_reason 记录失败原因，等待人工处理或重新审阅。
 		updates := map[string]any{
 			"ai_status":      model.CommentAIStatusFailed,
@@ -174,7 +173,7 @@ func (w *commentReviewWorker) process(ctx context.Context, commentID int64) {
 
 	updates := map[string]any{"ai_reviewed_at": now}
 	switch result.Decision {
-	case ai.DecisionPass:
+	case DecisionPass:
 		// 审阅通过：直接发布，同时保留通过理由便于后续追溯。
 		reason := result.Reason
 		if reason == "" {
@@ -183,11 +182,11 @@ func (w *commentReviewWorker) process(ctx context.Context, commentID int64) {
 		updates["status"] = model.CommentStatusPublished
 		updates["ai_status"] = model.CommentAIStatusReviewed
 		updates["ai_reason"] = truncateRunes(reason, 480)
-	case ai.DecisionDoubt:
+	case DecisionDoubt:
 		// 审阅存疑：保持待审，交给后台人工复核。
 		updates["ai_status"] = model.CommentAIStatusDoubtful
 		updates["ai_reason"] = truncateRunes(result.Reason, 480)
-	case ai.DecisionReject:
+	case DecisionReject:
 		// 审阅驳回：直接标记驳回并记录理由。
 		updates["status"] = model.CommentStatusRejected
 		updates["ai_status"] = model.CommentAIStatusReviewed

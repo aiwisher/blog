@@ -7,6 +7,7 @@ import (
 	"blog/dao/model"
 	"blog/handler/account"
 	"blog/handler/chat"
+	siteconfig "blog/handler/config"
 	"blog/helper"
 	"errors"
 	"fmt"
@@ -24,7 +25,6 @@ import (
 
 const (
 	maxUserNicknameLength = 30
-	maxUserAvatarSize     = 5 << 20 // 5MB
 )
 
 // UpdateMyProfile 修改当前登录用户自己的昵称。
@@ -96,17 +96,15 @@ func (frontHandler) UploadMyAvatar(c *gin.Context) {
 		helper.Error(c, 1, "请选择要上传的头像图片")
 		return
 	}
-	if fileHeader.Size > maxUserAvatarSize {
-		helper.Error(c, 1, "头像大小不能超过 5MB")
+	uploadCfg := siteconfig.LoadUploadSettings()
+	if int64(fileHeader.Size) > uploadCfg.AvatarMaxBytes() {
+		helper.Error(c, 1, fmt.Sprintf("头像大小不能超过 %dMB", uploadCfg.AvatarMaxSizeMB))
 		return
 	}
 
-	allowedExt := map[string]struct{}{
-		".png": {}, ".jpg": {}, ".jpeg": {}, ".webp": {}, ".gif": {},
-	}
 	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-	if _, ok := allowedExt[ext]; !ok {
-		helper.Error(c, 1, "仅支持 png、jpg、jpeg、webp、gif 格式的图片")
+	if !uploadCfg.ExtensionAllowed(ext) {
+		helper.Error(c, 1, fmt.Sprintf("仅支持 %s 格式的图片", uploadCfg.ExtensionsText()))
 		return
 	}
 

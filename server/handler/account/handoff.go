@@ -16,14 +16,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const handoffTicketTTL = 60 * time.Second
-
 type handoffTicket struct {
 	resp      api.HandoffExchangeResp
 	expiresAt time.Time
 }
 
-// 交接票据保存在进程内存中：60 秒有效、一次性使用，避免把 JWT 放进跳转 URL。
+// 交接票据保存在进程内存中：有效期由 config 表 account.handoff_ticket_ttl_seconds 控制，一次性使用，避免把 JWT 放进跳转 URL。
 var handoffStore = struct {
 	sync.Mutex
 	tickets map[string]handoffTicket
@@ -67,6 +65,7 @@ func (handler) CreateHandoffTicket(c *gin.Context) {
 	}
 
 	now := time.Now()
+	ttl := LoadSettings().HandoffTicketTTL
 	handoffStore.Lock()
 	for key, item := range handoffStore.tickets {
 		if now.After(item.expiresAt) {
@@ -80,13 +79,13 @@ func (handler) CreateHandoffTicket(c *gin.Context) {
 			Nickname: u.Nickname,
 			Role:     u.Role,
 		},
-		expiresAt: now.Add(handoffTicketTTL),
+		expiresAt: now.Add(ttl),
 	}
 	handoffStore.Unlock()
 
 	helper.Success(c, api.CreateHandoffTicketResp{
 		Ticket:           ticket,
-		ExpiresInSeconds: int(handoffTicketTTL.Seconds()),
+		ExpiresInSeconds: int(ttl.Seconds()),
 	}, "已生成登录票据")
 }
 

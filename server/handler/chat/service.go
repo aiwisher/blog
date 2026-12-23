@@ -66,12 +66,17 @@ func NewService(cfg config.ChatConfig) *Service {
 			origins[normalized] = struct{}{}
 		}
 	}
+	settings := LoadSettings()
+	maxConns := settings.MaxConnectionsPerIP
+	if maxConns <= 0 {
+		maxConns = cfg.MaxConnectionsPerIP
+	}
 	return &Service{
 		hub:             NewHub(),
-		limiter:         NewUserLimiter(1, 5),
-		connLimiter:     NewConnLimiter(cfg.MaxConnectionsPerIP),
+		limiter:         NewUserLimiter(settings.RatePerSecond, settings.RateBurst),
+		connLimiter:     NewConnLimiter(maxConns),
 		allowedOrigins:  origins,
-		requireRealName: cfg.RequireRealName,
+		requireRealName: settings.RequireRealName || cfg.RequireRealName,
 	}
 }
 
@@ -128,17 +133,18 @@ func (s *Service) NotifyMuted(userID int64, minutes int) {
 
 // Serve 完成升级后的连接接入：查询断线期间遗漏消息作为初始 sync，注册到 Hub 并启动读写循环。
 func (s *Service) Serve(conn *websocket.Conn, user *User, ip string, lastID int64) {
+	settings := LoadSettings()
 	var initial [][]byte
 	if lastID > 0 {
-		missed, err := QueryMessagesAfter(lastID, MaxSyncMessages)
+		missed, err := QueryMessagesAfter(lastID, settings.MaxSyncMessages)
 		if err != nil {
 			log.Printf("查询断线补发消息失败 user=%d: %v", user.ID, err)
 		} else if len(missed) > 0 {
 			initial = append(initial, SyncEvent(missed))
 		}
 	} else {
-		// 新加入或重新进入聊天室的用户没有本地游标，首次连接直接补发最近 50 条正常消息。
-		recent, err := QueryHistory(0, InitialHistoryLimit)
+		// 新加入或重新进入聊天室的用户没有本地游标，首次连接可配置数量的最近正常消息。
+		recent, err := QueryHistory(0, settings.InitialHistoryLimit)
 		if err != nil {
 			log.Printf("查询初始历史消息失败 user=%d: %v", user.ID, err)
 		} else if len(recent) > 0 {
@@ -157,7 +163,7 @@ func (s *Service) Serve(conn *websocket.Conn, user *User, ip string, lastID int6
 		user:        user,
 		ip:          ip,
 		connectedAt: time.Now(),
-		send:        make(chan []byte, SendBufferSize),
+		send:        make(chan []byte, settings.SendBufferSize),
 		closeCh:     make(chan closeSignal, 1),
 		initial:     initial,
 		writeDone:   make(chan struct{}),

@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import {
-  MAX_CONTENT_RUNES,
   buildChatProtocols,
   buildChatWsUrl,
   checkChatSession,
@@ -18,7 +17,7 @@ import {
 import { fetchMyProfile } from "../../api/article";
 import PixelIcon from "../../components/PixelIcon.vue";
 import PixelMascot from "../../components/PixelMascot.vue";
-import { pageTitle } from "../../utils/siteConfig";
+import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const router = useRouter();
 
@@ -27,10 +26,14 @@ const RECONNECT_BASE = 1000;
 const RECONNECT_MAX = 30000;
 const SEND_TIMEOUT = 10000;
 const MESSAGE_LIMIT_CHARS = 65536;
-const RECALL_WINDOW_MS = 2 * 60 * 1000;
 const REPLY_PREVIEW_MAX = 120;
 const BLOCK_STORAGE_KEY = "chat_blocked_users";
 const SHIELD_STORAGE_KEY = "chat_shield";
+
+const maxContentRunes = computed(() => siteConfig.chat_max_message_length);
+const recallWindowMs = computed(() => siteConfig.chat_recall_window_minutes * 60 * 1000);
+const reportReasonMinLength = computed(() => siteConfig.chat_report_reason_min_length);
+const reportReasonMaxLength = computed(() => siteConfig.chat_report_reason_max_length);
 
 function readStoredUser() {
   try {
@@ -153,14 +156,14 @@ const canSend = computed(
     !isMuted.value &&
     !globalMuteBlocked.value &&
     draftCount.value > 0 &&
-    draftCount.value <= MAX_CONTENT_RUNES
+    draftCount.value <= maxContentRunes.value
 );
 
 const composerPlaceholder = computed(() => {
   if (isMuted.value) return mutedText.value;
   if (globalMuteBlocked.value) return "全员禁言中，非管理员用户暂时无法发言";
   if (status.value === "connected") {
-    return "输入消息，Enter 发送，Shift + Enter 换行（1~500 字）";
+    return `输入消息，Enter 发送，Shift + Enter 换行（1~${maxContentRunes.value} 字）`;
   }
   if (status.value === "reconnecting") return "连接已断开，正在自动重连…";
   if (status.value === "blocked") return "当前无法发言";
@@ -285,7 +288,7 @@ function canRecall(msg) {
   if (!Number.isInteger(msg.id) || msg.id <= 0) return false;
   const created = new Date(msg.createdAt).getTime();
   if (!Number.isFinite(created)) return false;
-  return created + RECALL_WINDOW_MS > nowTick.value;
+  return created + recallWindowMs.value > nowTick.value;
 }
 
 function applyRecall(rawId, username) {
@@ -594,7 +597,7 @@ function handleErrorEvent(code, content) {
 }
 
 function handleLegacyText(data) {
-  const content = truncateRunes(String(data).trim(), MAX_CONTENT_RUNES);
+  const content = truncateRunes(String(data).trim(), maxContentRunes.value);
   if (!content) return;
   messages.value.push({
     key: `g-${++localKeySeq}`,
@@ -766,7 +769,7 @@ function handleSyncEvent(rawList) {
 }
 
 function handleSystemEvent(content) {
-  const text = sanitizeText(content, MAX_CONTENT_RUNES, "");
+  const text = sanitizeText(content, maxContentRunes.value, "");
   if (!text) return;
   messages.value.push({
     key: `sys-${++localKeySeq}`,
@@ -1100,12 +1103,12 @@ async function submitReport() {
   if (!reportTarget.value || reportSubmitting.value) return;
   const reason = reportReason.value.trim();
   const reasonLength = runeLength(reason);
-  if (reasonLength < 2) {
-    reportError.value = "请填写举报理由（至少 2 个字）";
+  if (reasonLength < reportReasonMinLength.value) {
+    reportError.value = `请填写举报理由（至少 ${reportReasonMinLength.value} 个字）`;
     return;
   }
-  if (reasonLength > 200) {
-    reportError.value = "举报理由不能超过 200 字";
+  if (reasonLength > reportReasonMaxLength.value) {
+    reportError.value = `举报理由不能超过 ${reportReasonMaxLength.value} 字`;
     return;
   }
   if (!Number.isInteger(reportTarget.value.id)) {
@@ -1467,9 +1470,9 @@ onBeforeUnmount(() => {
         <div class="composer-side">
           <span
             class="composer-count"
-            :class="{ 'is-over': draftCount > MAX_CONTENT_RUNES }"
+            :class="{ 'is-over': draftCount > maxContentRunes }"
           >
-            {{ draftCount }}/{{ MAX_CONTENT_RUNES }}
+            {{ draftCount }}/{{ maxContentRunes }}
           </span>
           <button
             class="btn btn-primary composer-send"
@@ -1561,12 +1564,14 @@ onBeforeUnmount(() => {
         <h3 class="report-title">举报消息</h3>
         <p class="report-label">被举报内容</p>
         <div class="report-preview">{{ reportTarget.content }}</div>
-        <p class="report-label">举报理由（2~200 字）</p>
+        <p class="report-label">
+          举报理由（{{ reportReasonMinLength }}~{{ reportReasonMaxLength }} 字）
+        </p>
         <textarea
           v-model="reportReason"
           class="report-textarea"
           rows="4"
-          maxlength="200"
+          :maxlength="reportReasonMaxLength"
           placeholder="请描述该消息违反的规则，例如骚扰、辱骂、广告等"
           :disabled="reportSubmitting"
         ></textarea>

@@ -80,6 +80,10 @@ export function fetchSiteConfig() {
   return request("/get_site_config");
 }
 
+export function fetchLegalDocs() {
+  return request("/get_legal_docs");
+}
+
 export async function changePassword(payload) {
   const oldPasswordDigest = await sha256Hex(payload.old_password);
   const newPasswordDigest = await sha256Hex(payload.new_password);

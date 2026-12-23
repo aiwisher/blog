@@ -82,7 +82,11 @@ func (adminHandler) Create(c *gin.Context) {
 		return
 	}
 	if isBuiltinConfigName(name) {
-		helper.Error(c, 1, "ai.、site. 与 cyber_debate. 前缀为系统内置配置，请修改已有内置配置的值")
+		helper.Error(c, 1, "系统内置配置前缀（ai.、site.、legal.、chat.、comment.、cyber_debate.、upload.、rate_limit.、account.、article.）不允许新增自定义配置，请修改已有内置配置的值")
+		return
+	}
+	if isSecretConfigName(name) {
+		helper.Error(c, 1, "密钥、密码、令牌等敏感数据禁止存入配置表")
 		return
 	}
 
@@ -95,6 +99,7 @@ func (adminHandler) Create(c *gin.Context) {
 		helper.Error(c, 1, "新增配置失败")
 		return
 	}
+	dao.InvalidateConfigCache()
 	helper.Success(c, api.ConfigCreateResp{ID: config.ID}, "新增配置成功")
 }
 
@@ -138,6 +143,10 @@ func (adminHandler) Update(c *gin.Context) {
 			return
 		}
 	}
+	if isSecretConfigName(name) {
+		helper.Error(c, 1, "密钥、密码、令牌等敏感数据禁止存入配置表")
+		return
+	}
 
 	exists, err := configNameExists(name, id)
 	if err != nil {
@@ -159,6 +168,7 @@ func (adminHandler) Update(c *gin.Context) {
 		helper.Error(c, 1, "修改配置失败")
 		return
 	}
+	dao.InvalidateConfigCache()
 	cyberdebate.HandleConfigChanged(name, value)
 	helper.Success(c, api.ConfigUpdateResp{ID: id}, "修改配置成功")
 }
@@ -190,6 +200,7 @@ func (adminHandler) Delete(c *gin.Context) {
 		helper.Error(c, 1, "删除配置失败")
 		return
 	}
+	dao.InvalidateConfigCache()
 	helper.Success(c, api.DeleteConfigResp{}, "删除配置成功")
 }
 
@@ -219,9 +230,34 @@ func normalizeConfigInput(req api.ConfigSaveReq) (string, string, string, string
 	return name, req.Value, groupName, ""
 }
 
-// isBuiltinConfigName 判断是否为系统内置配置（AI 审阅、赛博斗蛐蛐与站点配置），内置配置只允许修改值，不允许改名或删除。
+// isBuiltinConfigName 判断是否为系统内置配置，内置配置只允许修改值，不允许改名或删除。
 func isBuiltinConfigName(name string) bool {
-	return strings.HasPrefix(name, "ai.") || strings.HasPrefix(name, "site.") || strings.HasPrefix(name, "cyber_debate.")
+	for _, prefix := range []string{
+		"ai.", "site.", "legal.", "chat.", "comment.", "cyber_debate.",
+		"upload.", "rate_limit.", "account.", "article.",
+	} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// isSecretConfigName 粗略拦截密钥类配置名，防止敏感数据被存入面向浏览器返回的 config 表。
+func isSecretConfigName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	for _, keyword := range []string{
+		"secret", "password", "passwd", "passphrase", "api_key", "apikey",
+		"private_key", "privatekey", "credential", "access_key", "accesskey",
+	} {
+		if strings.Contains(lower, keyword) {
+			return true
+		}
+	}
+	// 仅把独立词或带下划线/点号后缀的 token 视为密钥，避免误伤 max_tokens 这类数值配置。
+	return lower == "token" ||
+		strings.HasSuffix(lower, ".token") || strings.HasSuffix(lower, "_token") ||
+		strings.HasPrefix(lower, "token.") || strings.HasPrefix(lower, "token_")
 }
 
 // configNameExists 判断配置名是否已被占用（excludeID 用于修改时排除自己）。

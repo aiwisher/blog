@@ -306,13 +306,14 @@ func (c *Client) writeLoop() {
 		_ = c.conn.Close()
 	}()
 
-	ticker := time.NewTicker(PingPeriod)
+	settings := LoadSettings()
+	ticker := time.NewTicker(settings.PingPeriod)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case msg, ok := <-c.send:
-			_ = c.conn.SetWriteDeadline(time.Now().Add(WriteWait))
+			_ = c.conn.SetWriteDeadline(time.Now().Add(settings.WriteWait))
 			if !ok {
 				_ = c.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
 				return
@@ -321,12 +322,12 @@ func (c *Client) writeLoop() {
 				return
 			}
 		case sig := <-c.closeCh:
-			_ = c.conn.SetWriteDeadline(time.Now().Add(WriteWait))
+			_ = c.conn.SetWriteDeadline(time.Now().Add(settings.WriteWait))
 			reason := truncateRunes(sig.reason, 120)
 			_ = c.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(sig.code, reason))
 			return
 		case <-ticker.C:
-			_ = c.conn.SetWriteDeadline(time.Now().Add(WriteWait))
+			_ = c.conn.SetWriteDeadline(time.Now().Add(settings.WriteWait))
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}
@@ -344,10 +345,11 @@ func (c *Client) readLoop(s *Service) {
 		_ = c.conn.Close()
 	}()
 
-	c.conn.SetReadLimit(MaxMessageSize)
-	_ = c.conn.SetReadDeadline(time.Now().Add(PongWait))
+	settings := LoadSettings()
+	c.conn.SetReadLimit(int64(settings.MaxMessageBytes))
+	_ = c.conn.SetReadDeadline(time.Now().Add(settings.PongWait))
 	c.conn.SetPongHandler(func(string) error {
-		return c.conn.SetReadDeadline(time.Now().Add(PongWait))
+		return c.conn.SetReadDeadline(time.Now().Add(settings.PongWait))
 	})
 
 	for {

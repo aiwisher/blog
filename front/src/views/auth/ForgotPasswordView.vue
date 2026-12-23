@@ -6,7 +6,6 @@ import PixelIcon from "../../components/PixelIcon.vue";
 import { pageTitle, siteConfig } from "../../utils/siteConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE_COOLDOWN = 60;
 
 const route = useRoute();
 const router = useRouter();
@@ -25,7 +24,7 @@ const resetDone = ref(false);
 let countdownTimer = null;
 
 function startCountdown() {
-  countdown.value = CODE_COOLDOWN;
+  countdown.value = siteConfig.email_code_cooldown_seconds;
   if (countdownTimer) {
     clearInterval(countdownTimer);
   }
@@ -147,7 +146,9 @@ onBeforeUnmount(() => {
       </div>
       <h2>找回密码</h2>
       <p class="login-sub">
-        通过注册邮箱验证码重置密码；验证码 2 分钟内有效，每 60 秒可发送一次
+        通过注册邮箱验证码重置密码；验证码
+        {{ Math.round(siteConfig.email_code_ttl_seconds / 60) }} 分钟内有效，每
+        {{ siteConfig.email_code_cooldown_seconds }} 秒可发送一次
       </p>
 
       <label class="field">

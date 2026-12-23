@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"blog/dao"
 	"blog/dao/auth"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -82,6 +84,28 @@ func scopedRateLimiter(scope string, ratePerSecond float64, burst int) *RateLimi
 	return actual.(*RateLimiter)
 }
 
+// resolveRateLimitConfig 从 config 表读取 "rate,burst" 格式的限流配置，非法时回退默认值。
+func resolveRateLimitConfig(configKey string, defaultRate float64, defaultBurst int) (float64, int) {
+	raw, ok := dao.ConfigValue(configKey)
+	if !ok {
+		return defaultRate, defaultBurst
+	}
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	if len(parts) != 2 {
+		return defaultRate, defaultBurst
+	}
+	rate, err := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	if err != nil || rate <= 0 {
+		return defaultRate, defaultBurst
+	}
+	burst, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil || burst <= 0 {
+		return defaultRate, defaultBurst
+	}
+	return rate, burst
+}
+
+// abortRateLimited 在限流时返回 429。
 func abortRateLimited(c *gin.Context, msg string) {
 	c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": msg})
 }
@@ -112,4 +136,16 @@ func RateLimitUser(scope string, ratePerSecond float64, burst int) gin.HandlerFu
 		}
 		c.Next()
 	}
+}
+
+// RateLimitIPFromConfig 按客户端 IP 限流，速率和突发容量从 config 表读取。
+func RateLimitIPFromConfig(scope, configKey string, defaultRate float64, defaultBurst int) gin.HandlerFunc {
+	rate, burst := resolveRateLimitConfig(configKey, defaultRate, defaultBurst)
+	return RateLimitIP(scope, rate, burst)
+}
+
+// RateLimitUserFromConfig 按用户限流（未登录按 IP），速率和突发容量从 config 表读取。
+func RateLimitUserFromConfig(scope, configKey string, defaultRate float64, defaultBurst int) gin.HandlerFunc {
+	rate, burst := resolveRateLimitConfig(configKey, defaultRate, defaultBurst)
+	return RateLimitUser(scope, rate, burst)
 }

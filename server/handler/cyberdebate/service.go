@@ -193,7 +193,7 @@ func (s *Service) IsRunning(debateID string) bool {
 	return ok
 }
 
-// StopAll 取消所有正在运行的比赛（后台关闭功能或切换 Mock 时调用）。
+// StopAll 取消所有正在运行的比赛（后台关闭功能时调用）。
 func (s *Service) StopAll() {
 	s.mu.Lock()
 	entries := make([]*runEntry, 0, len(s.runs))

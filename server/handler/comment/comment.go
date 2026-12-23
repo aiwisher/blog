@@ -7,6 +7,7 @@ import (
 	"blog/dao/model"
 	"blog/helper"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -42,12 +43,15 @@ type ipRateLimiter struct {
 }
 
 func (l *ipRateLimiter) Allow(ip string, now time.Time) bool {
+	settings := LoadSettings()
+	window := time.Duration(settings.IPWindowMinutes) * time.Minute
+	maxHits := settings.IPMaxPerWindow
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.hits == nil {
 		l.hits = make(map[string][]time.Time)
 	}
-	cutoff := now.Add(-commentIPWindow)
+	cutoff := now.Add(-window)
 	if len(l.hits) > 4096 {
 		for key, times := range l.hits {
 			kept := times[:0]
@@ -70,7 +74,7 @@ func (l *ipRateLimiter) Allow(ip string, now time.Time) bool {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= commentIPMax {
+	if len(kept) >= maxHits {
 		l.hits[ip] = kept
 		return false
 	}
@@ -161,7 +165,8 @@ func (frontHandler) CreateComment(c *gin.Context) {
 	}
 
 	// 限制请求体大小，避免超大 JSON 在参数绑定阶段消耗内存和 CPU。
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxCommentBodyBytes)
+	settings := LoadSettings()
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(settings.MaxBodyBytes))
 	var req api.CreateCommentReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		var maxBytesErr *http.MaxBytesError
@@ -182,11 +187,11 @@ func (frontHandler) CreateComment(c *gin.Context) {
 		helper.Error(c, 1, "评论内容不能为空")
 		return
 	}
-	if utf8.RuneCountInString(content) > maxCommentLength {
-		helper.Error(c, 1, "评论内容不能超过 500 个字")
+	if utf8.RuneCountInString(content) > settings.MaxLength {
+		helper.Error(c, 1, fmt.Sprintf("评论内容不能超过 %d 个字", settings.MaxLength))
 		return
 	}
-	if len(content) > maxCommentBytes {
+	if len(content) > settings.MaxBytes {
 		helper.Error(c, 1, "评论内容过长，请精简后再发表")
 		return
 	}
@@ -229,8 +234,9 @@ func (frontHandler) CreateComment(c *gin.Context) {
 		}
 		var recentCount int64
 		// created_at 由数据库 CURRENT_TIMESTAMP 生成，这里统一用数据库时间比较。
+		cooldownSQL := fmt.Sprintf("created_at >= DATE_SUB(NOW(), INTERVAL %d SECOND)", settings.UserCooldownSecond)
 		if err := tx.Model(&model.Comment{}).
-			Where("user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 10 SECOND)", info.UID).
+			Where("user_id = ? AND "+cooldownSQL, info.UID).
 			Count(&recentCount).Error; err != nil {
 			return err
 		}
@@ -243,7 +249,7 @@ func (frontHandler) CreateComment(c *gin.Context) {
 			Count(&dailyCount).Error; err != nil {
 			return err
 		}
-		if dailyCount >= commentUserDailyLimit {
+		if dailyCount >= int64(settings.UserDailyLimit) {
 			return errCommentDailyLimit
 		}
 		return tx.Create(&comment).Error
@@ -253,7 +259,7 @@ func (frontHandler) CreateComment(c *gin.Context) {
 		case errors.Is(err, errCommentTooFrequent):
 			helper.Error(c, 1, "评论太频繁，请稍后再试")
 		case errors.Is(err, errCommentDailyLimit):
-			helper.Error(c, 1, "24 小时内评论数量已达上限（20 条）")
+			helper.Error(c, 1, fmt.Sprintf("24 小时内评论数量已达上限（%d 条）", settings.UserDailyLimit))
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			helper.Error(c, 1, "用户不存在或登录已失效")
 		default:

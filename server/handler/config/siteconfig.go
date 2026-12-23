@@ -4,10 +4,6 @@ package config
 import (
 	"blog/dao"
 	"blog/dao/model"
-	"errors"
-	"strings"
-
-	"gorm.io/gorm"
 )
 
 const (
@@ -35,46 +31,19 @@ func Defaults() Config {
 
 // EnsureDefaults 确保 config 表 site 分组下存在默认配置项，便于在后台直接修改。
 func EnsureDefaults() error {
-	defaults := []model.Config{
-		{Name: KeyTitle, Value: Defaults().Title, GroupName: ConfigGroup},
-		{Name: KeySubtitle, Value: Defaults().Subtitle, GroupName: ConfigGroup},
-		{Name: KeyReportMail, Value: Defaults().ReportEmail, GroupName: ConfigGroup},
-	}
-	for i := range defaults {
-		var existing model.Config
-		err := dao.Db.Where("name = ?", defaults[i].Name).First(&existing).Error
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if err := dao.Db.Create(&defaults[i]).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+	defaults := Defaults()
+	return dao.EnsureConfigDefaults([]model.Config{
+		{Name: KeyTitle, Value: defaults.Title, GroupName: ConfigGroup},
+		{Name: KeySubtitle, Value: defaults.Subtitle, GroupName: ConfigGroup},
+		{Name: KeyReportMail, Value: defaults.ReportEmail, GroupName: ConfigGroup},
+	})
 }
 
-// Get 读取站点配置，缺失项回退到默认值。
+// Get 通过 dao/config 读取站点配置，缺失项回退到默认值。
 func Get() Config {
 	cfg := Defaults()
-	var configs []model.Config
-	if err := dao.Db.Where("group_name = ?", ConfigGroup).Find(&configs).Error; err != nil {
-		return cfg
-	}
-	values := make(map[string]string, len(configs))
-	for _, item := range configs {
-		values[item.Name] = item.Value
-	}
-	if v := strings.TrimSpace(values[KeyTitle]); v != "" {
-		cfg.Title = v
-	}
-	if v := strings.TrimSpace(values[KeySubtitle]); v != "" {
-		cfg.Subtitle = v
-	}
-	if v, ok := values[KeyReportMail]; ok && strings.TrimSpace(v) != "" {
-		cfg.ReportEmail = strings.TrimSpace(v)
-	}
+	cfg.Title = dao.ConfigString(KeyTitle, cfg.Title)
+	cfg.Subtitle = dao.ConfigString(KeySubtitle, cfg.Subtitle)
+	cfg.ReportEmail = dao.ConfigString(KeyReportMail, cfg.ReportEmail)
 	return cfg
 }

@@ -4,7 +4,6 @@ import (
 	api "blog/api/comment"
 	"blog/dao"
 	"blog/dao/model"
-	"blog/handler/ai"
 	"blog/helper"
 	"errors"
 	"fmt"
@@ -143,10 +142,6 @@ func (adminHandler) Stats(c *gin.Context) {
 		return
 	}
 
-	mode := "deepseek"
-	if ai.LoadSettings().UseMock() {
-		mode = "mock"
-	}
 	helper.Success(c, api.AdminCommentStatsResp{
 		Pending:       pending,
 		Doubtful:      doubtful,
@@ -154,7 +149,7 @@ func (adminHandler) Stats(c *gin.Context) {
 		ReviewedTotal: reviewedTotal,
 		Passed:        passed,
 		Rejected:      rejected,
-		AIMode:        mode,
+		AIMode:        "deepseek",
 	}, "获取审阅统计成功")
 }
 

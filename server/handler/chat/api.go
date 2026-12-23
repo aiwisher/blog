@@ -8,6 +8,7 @@ import (
 	"blog/helper"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,14 +36,15 @@ func (handler) Healthz(c *gin.Context) {
 
 // GetMessages 历史消息分页：GET /api/messages?before_id=&limit=50，只返回 status=1 的消息。
 func (handler) GetMessages(c *gin.Context) {
+	settings := LoadSettings()
 	var req api.GetMessagesReq
 	req.BeforeID, _ = strconv.ParseInt(strings.TrimSpace(c.Query("before_id")), 10, 64)
 	req.Limit, _ = strconv.Atoi(strings.TrimSpace(c.Query("limit")))
 	if req.Limit <= 0 {
-		req.Limit = 50
+		req.Limit = settings.InitialHistoryLimit
 	}
-	if req.Limit > MaxHistoryLimit {
-		req.Limit = MaxHistoryLimit
+	if req.Limit > settings.MaxHistoryLimit {
+		req.Limit = settings.MaxHistoryLimit
 	}
 
 	list, err := QueryHistory(req.BeforeID, req.Limit)
@@ -96,7 +98,7 @@ func (handler) GetMe(c *gin.Context) {
 		MutedUntil:      user.MutedUntil,
 		BannedForever:   user.BannedForever,
 		BannedUntil:     user.BannedUntil,
-		RequireRealName: config.GetChatConfig().RequireRealName,
+		RequireRealName: LoadSettings().RequireRealName || config.GetChatConfig().RequireRealName,
 	}, "ok")
 }
 
@@ -121,7 +123,7 @@ func (handler) RecallMessage(c *gin.Context) {
 		case errors.Is(err, ErrNotMessageOwner):
 			helper.Error(c, 1, "只能撤回自己的消息")
 		case errors.Is(err, ErrRecallExpired):
-			helper.Error(c, 1, "超过 2 分钟的消息不能撤回")
+			helper.Error(c, 1, fmt.Sprintf("超过 %d 分钟的消息不能撤回", int(LoadSettings().RecallWindow.Minutes())))
 		default:
 			helper.Error(c, 1, "撤回失败，请稍后重试")
 		}
@@ -151,12 +153,13 @@ func (handler) CreateReport(c *gin.Context) {
 	}
 	reason := strings.TrimSpace(req.Reason)
 	length := utf8.RuneCountInString(reason)
-	if length < 2 {
-		helper.Error(c, 1, "举报理由至少 2 个字")
+	settings := LoadSettings()
+	if length < settings.ReportReasonMinLength {
+		helper.Error(c, 1, fmt.Sprintf("举报理由至少 %d 个字", settings.ReportReasonMinLength))
 		return
 	}
-	if length > 200 {
-		helper.Error(c, 1, "举报理由不能超过 200 字")
+	if length > settings.ReportReasonMaxLength {
+		helper.Error(c, 1, fmt.Sprintf("举报理由不能超过 %d 字", settings.ReportReasonMaxLength))
 		return
 	}
 

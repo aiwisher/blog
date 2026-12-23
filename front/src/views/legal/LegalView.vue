@@ -1,25 +1,41 @@
 <script setup>
-import { computed, watchEffect } from "vue";
+import { computed, onMounted, ref, watchEffect } from "vue";
 import { RouterLink, useRoute } from "vue-router";
-import { legalDocs } from "./legalDocs";
+import { fetchLegalDocs } from "../../api/article";
 import { pageTitle } from "../../utils/siteConfig";
 
 const route = useRoute();
+const docs = ref({});
+const loading = ref(true);
+const loadError = ref("");
 
-const doc = computed(() => legalDocs[route.meta.legalDoc] || legalDocs["user-agreement"]);
+onMounted(async () => {
+  try {
+    const data = await fetchLegalDocs();
+    docs.value = data?.docs || {};
+  } catch (err) {
+    loadError.value = err.message || "协议内容加载失败";
+  } finally {
+    loading.value = false;
+  }
+});
+
+const doc = computed(
+  () => docs.value[route.meta.legalDoc] || docs.value["user-agreement"] || null
+);
 
 const otherDocs = computed(() =>
-  Object.values(legalDocs).filter((item) => item.slug !== doc.value.slug)
+  Object.values(docs.value).filter((item) => item.slug !== doc.value?.slug)
 );
 
 watchEffect(() => {
-  document.title = pageTitle(doc.value.title);
+  document.title = pageTitle(doc.value?.title || "协议与规则");
 });
 </script>
 
 <template>
   <main class="container legal-main">
-    <article class="legal-card">
+    <article v-if="doc" class="legal-card">
       <div class="legal-head">
         <div>
           <p class="legal-eyebrow">公共聊天室 · 规则与协议</p>
@@ -76,6 +92,19 @@ watchEffect(() => {
           {{ item.title }}
         </RouterLink>
       </footer>
+    </article>
+
+    <article v-else class="legal-card">
+      <div class="legal-head">
+        <div>
+          <p class="legal-eyebrow">公共聊天室 · 规则与协议</p>
+          <h1 class="legal-title">协议与规则</h1>
+        </div>
+        <RouterLink class="back-link" to="/">← 返回首页</RouterLink>
+      </div>
+      <p class="legal-paragraph">
+        {{ loading ? "正在加载协议内容…" : loadError || "协议内容不存在" }}
+      </p>
     </article>
   </main>
 </template>

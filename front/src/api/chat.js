@@ -1,3 +1,5 @@
+import { siteConfig } from "../utils/siteConfig";
+
 function resolveDefaultWsUrl() {
   if (typeof window === "undefined" || !window.location) {
     return "ws://localhost:8008/ws";
@@ -6,11 +8,7 @@ function resolveDefaultWsUrl() {
   return `${protocol}//${window.location.host}/ws`;
 }
 
-export const MAX_CONTENT_RUNES = 500;
-const MAX_CLIENT_MSG_ID_LEN = 64;
-
 export const CHAT_WS_URL = import.meta.env.VITE_CHAT_WS_URL || resolveDefaultWsUrl();
-
 // 历史/举报 HTTP 接口默认与前台同源（/api 由 Vite 代理或反向代理转发到 Go 后端），可用 VITE_CHAT_API_URL 覆盖。
 function resolveChatApiBase() {
   const configured = import.meta.env.VITE_CHAT_API_URL;
@@ -37,8 +35,9 @@ export function validateMessageContent(raw) {
   if (length === 0) {
     return { ok: false, message: "消息不能为空" };
   }
-  if (length > MAX_CONTENT_RUNES) {
-    return { ok: false, message: `消息不能超过 ${MAX_CONTENT_RUNES} 字` };
+  const maxLength = siteConfig.chat_max_message_length;
+  if (length > maxLength) {
+    return { ok: false, message: `消息不能超过 ${maxLength} 字` };
   }
   return { ok: true, content, length };
 }
@@ -51,7 +50,8 @@ export function createClientMsgId() {
 }
 
 export function sanitizeClientMsgId(raw) {
-  return typeof raw === "string" ? raw.trim().slice(0, MAX_CLIENT_MSG_ID_LEN) : "";
+  const maxLen = siteConfig.chat_max_client_msg_id_length;
+  return typeof raw === "string" ? raw.trim().slice(0, maxLen) : "";
 }
 
 // 浏览器 WebSocket 不能自定义 Header，token 走 Sec-WebSocket-Protocol 子协议避免进入 URL 访问日志。
